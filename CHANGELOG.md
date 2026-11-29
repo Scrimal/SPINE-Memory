@@ -6,6 +6,28 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-11-29
+
+### Added
+
+- Cross-platform critic `tools/_critic_check.py` + `spine critic` CLI command
+  with `--json` summary for CI/night_daemon; `_critic_check.sh` is now a thin wrapper.
+- `_node_io.sentence_counter()` — shared, decimal/version-dot-safe sentence count.
+- `_node_io.paths_match()` — directory-boundary path matching (kills false `endswith` hits).
+- `read_node()` returns parsed `strategic_weight` and `timestamp`
+  (`created`/`updated`/`last_accessed`).
+
+### Fixed
+
+- `_strip_comment()` no longer cuts `#` inside quotes (`fix #123`, URL `#anchor`).
+- `night_daemon` reads canonical `_node_io` fields instead of raw-regex
+  strategic_weight/date parsing.
+- `mcp_server`: dynamic `nodes_dir` in `load_index`; `spine_preflight` and
+  `mcp_server` use `paths_match`.
+- BFS traversal uses `collections.deque` instead of `list.pop(0)`.
+- `_quality_audit`: SUMMARY limit counts sentences, not lines.
+- README/RU demo corpus `3/3` → `6/6 PASS`; methodology EN dedupe `:continuation`.
+
 ## [0.2.1] - 2026-11-28
 
 ### Added
