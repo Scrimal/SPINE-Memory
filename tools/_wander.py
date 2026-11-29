@@ -14,6 +14,7 @@ import json
 import os
 import re
 import sys
+from collections import deque
 
 if sys.platform == 'win32':
     sys.stdout.reconfigure(encoding='utf-8', errors='replace')
@@ -80,10 +81,10 @@ def wander(start, hops, node_index, anchor_index, backlinks=None,
         return
 
     visited = set()
-    queue = [(current, 0)]
+    queue = deque([(current, 0)])
 
     while queue:
-        nid, depth = queue.pop(0)
+        nid, depth = queue.popleft()
         if nid in visited or depth > hops:
             continue
         visited.add(nid)

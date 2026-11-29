@@ -19,6 +19,7 @@ Contract
 
 import os
 import re
+from datetime import datetime
 
 # The first ``---`` opens the frontmatter; the closing one must be a ``---``
 # on its own line. Everything after it is the body.
@@ -82,8 +83,47 @@ def _unquote(s):
 
 
 def _strip_comment(s):
-    """Strip a trailing ``# comment`` (but keep ``#`` inside quotes)."""
-    return s.split('#')[0].strip()
+    """Strip a trailing ``# comment`` but keep ``#`` inside quotes."""
+    s = s.strip()
+    quote = None
+    for i, ch in enumerate(s):
+        if ch in ('"', "'"):
+            if quote is None:
+                quote = ch
+            elif quote == ch:
+                quote = None
+        elif ch == '#' and quote is None:
+            return s[:i].rstrip()
+    return s
+
+
+_SENTENCE_END_RE = re.compile(r'[.!?](?=\s+[A-ZА-ЯЁ0-9]|\s*$)')
+
+
+def sentence_counter(text):
+    """Count sentences in ``text``.
+
+    Terminators are ``. ! ?`` followed by whitespace + uppercase/digit (or end
+    of text). Dots BETWEEN digits (``142.8``, ``v0.2.1``) are masked first so
+    they never count as terminators.
+    """
+    if not text:
+        return 0
+    masked = re.sub(r'(?<=\d)\.(?=\d)', '', text)
+    return len(_SENTENCE_END_RE.findall(masked))
+
+
+def paths_match(fp, ref):
+    """True if two file paths refer to the same file, ignoring ``\\`` vs ``/``.
+
+    The suffix match requires a directory boundary, so ``my_utils.py`` does
+    NOT match ``utils.py`` (kills the false ``endswith`` hits from the audit).
+    """
+    if not fp or not ref:
+        return False
+    a = fp.replace('\\', '/')
+    b = ref.replace('\\', '/')
+    return a == b or a.endswith('/' + b) or b.endswith('/' + a)
 
 
 def parse_list(value):
@@ -280,6 +320,28 @@ def read_node(path):
         if l not in sem:
             sem.append(l)
 
+    # strategic_weight lives in the # IMPACT body section, not in the YAML.
+    sw = None
+    m = re.search(r'strategic_weight:\s*([\d.]+)', secs.get('impact', ''))
+    if m:
+        try:
+            sw = float(m.group(1))
+        except ValueError:
+            sw = None
+
+    # Parsed timestamp: last_accessed > updated > created, else file mtime.
+    ts = None
+    for key in ('last_accessed', 'updated', 'created'):
+        v = fm.get(key)
+        if v:
+            try:
+                ts = datetime.strptime(str(v)[:10], '%Y-%m-%d').timestamp()
+                break
+            except ValueError:
+                pass
+    if ts is None:
+        ts = os.path.getmtime(path)
+
     return {
         'id': nid,
         'path': path,
@@ -298,6 +360,11 @@ def read_node(path):
         'cleaned_data': secs.get('cleaned_data', ''),
         'impact': secs.get('impact', ''),
         'source_base': secs.get('source_base', ''),
+        'strategic_weight': sw,
+        'timestamp': ts,
+        'created': fm.get('created'),
+        'updated': fm.get('updated'),
+        'last_accessed': fm.get('last_accessed'),
         # dev-overlay fields (CODE_MEMORY preset) — generic frontmatter pass-through
         'kind': fm.get('kind'),
         'status': fm.get('status'),

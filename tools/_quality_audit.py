@@ -82,10 +82,10 @@ def read_node(path, raw_folder):
     if imp_lines > 2:
         result['issues'].append('IMPULSE:%d' % imp_lines)
 
-    sum_lines = count_lines(d['summary'])
-    result['summary'] = sum_lines
-    if sum_lines > 5:
-        result['issues'].append('SUMMARY:%d' % sum_lines)
+    sum_sent = _node_io.sentence_counter(d['summary'])
+    result['summary'] = sum_sent
+    if sum_sent > 5:
+        result['issues'].append('SUMMARY:%d' % sum_sent)
 
     cln_lines = count_lines(d['cleaned_data'])
     result['cleaned'] = cln_lines
@@ -95,10 +95,10 @@ def read_node(path, raw_folder):
     src_lines = count_lines(d['source_base'])
     result['source'] = src_lines
 
-    if sum_lines > 0 and cln_lines > 0 and sum_lines > cln_lines / 2:
-        result['issues'].append('S>C_RATIO:%.1f' % (sum_lines / max(cln_lines, 1)))
+    if sum_sent > 0 and cln_lines > 0 and sum_sent > cln_lines / 2:
+        result['issues'].append('S>C_RATIO:%.1f' % (sum_sent / max(cln_lines, 1)))
 
-    if imp_lines > 0 and sum_lines > 0 and imp_lines > sum_lines:
+    if imp_lines > 0 and sum_sent > 0 and imp_lines > sum_sent:
         result['issues'].append('IMP>SUM')
 
     if not d['impact']:

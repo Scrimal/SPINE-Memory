@@ -25,6 +25,7 @@ import json
 import os
 import re
 import sys
+from collections import deque
 
 try:
     from mcp.server.fastmcp import FastMCP
@@ -37,7 +38,6 @@ try:
     from spine_memory import _node_io
 except ImportError:
     import _node_io
-NODES_DIR = os.path.join(_node_io.find_spine_root(), 'nodes')
 METHODOLOGY_EN = os.path.join(BASE, '..', 'methodology', 'SPINE_METHODOLOGY_EN.md')
 
 LAYERS = ('impulse', 'summary', 'cleaned', 'impact', 'source_base')
@@ -69,12 +69,13 @@ def read_node(path):
 
 def load_index():
     node_index, anchor_index = {}, {}
-    if not os.path.isdir(NODES_DIR):
+    nodes_dir = os.path.join(_node_io.find_spine_root(), 'nodes')
+    if not os.path.isdir(nodes_dir):
         return node_index, anchor_index
-    for fn in sorted(os.listdir(NODES_DIR)):
+    for fn in sorted(os.listdir(nodes_dir)):
         if not fn.endswith('.md'):
             continue
-        data = read_node(os.path.join(NODES_DIR, fn))
+        data = read_node(os.path.join(nodes_dir, fn))
         node_index[data['id']] = data
         for a in data['anchors']:
             anchor_index.setdefault(a, []).append(data['id'])
@@ -117,10 +118,10 @@ def spine_wander(start: str, hops: int = 2, include_embed: bool = False) -> list
         return [{'error': f'node or anchor not found: {start}'}]
 
     visited = []
-    queue = [(current, 0)]
+    queue = deque([(current, 0)])
     seen = set()
     while queue:
-        nid, depth = queue.pop(0)
+        nid, depth = queue.popleft()
         if nid in seen or depth > hops:
             continue
         seen.add(nid)
@@ -174,7 +175,7 @@ def spine_for_file(filepath: str) -> list[dict]:
     code_index = data.get('code_index', {})
     hits = set()
     for fp, nids in code_index.items():
-        if fp == filepath or fp.endswith(filepath) or filepath.endswith(fp):
+        if _node_io.paths_match(fp, filepath):
             hits.update(nids)
     node_index, _ = load_index()
     return [{'id': n, 'impulse': node_index.get(n, {}).get('impulse', '')}

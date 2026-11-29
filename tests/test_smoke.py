@@ -92,5 +92,109 @@ class TestSourceBaseProtection(unittest.TestCase):
             os.remove(p)
 
 
+class TestSentenceCounter(unittest.TestCase):
+    def test_decimal_and_version_dots_do_not_count(self):
+        self.assertEqual(_node_io.sentence_counter('Ratio 142.8 vs v0.2.1.'), 1)
+        self.assertEqual(_node_io.sentence_counter('v0.2.1'), 0)
+
+    def test_plain_sentences(self):
+        self.assertEqual(_node_io.sentence_counter('First. Second! Third?'), 3)
+
+    def test_empty(self):
+        self.assertEqual(_node_io.sentence_counter(''), 0)
+
+
+class TestStripComment(unittest.TestCase):
+    def test_keeps_hash_inside_quotes(self):
+        self.assertEqual(_node_io._strip_comment('"fix #123"  # note'), '"fix #123"')
+        self.assertEqual(_node_io._strip_comment("'a # b'"), "'a # b'")
+
+    def test_strips_plain_comment(self):
+        self.assertEqual(_node_io._strip_comment('value # comment'), 'value')
+
+
+class TestPathsMatch(unittest.TestCase):
+    def test_no_false_suffix(self):
+        self.assertFalse(_node_io.paths_match('my_utils.py', 'utils.py'))
+        self.assertFalse(_node_io.paths_match('utils.py', 'my_utils.py'))
+
+    def test_directory_boundary(self):
+        self.assertTrue(_node_io.paths_match('src/utils.py', 'utils.py'))
+        self.assertTrue(_node_io.paths_match('src\\utils.py', 'utils.py'))
+
+    def test_equality(self):
+        self.assertTrue(_node_io.paths_match('utils.py', 'utils.py'))
+
+
+class TestReadNodeFields(unittest.TestCase):
+    def test_strategic_weight_and_timestamp(self):
+        content = ('---\nid: T1\ndomain: X\ncreated: 2026-01-02\nsearch_anchors:\n'
+                   '  - aaa\n  - bbb\n  - ccc\n---\n\n# IMPULSE\nimp\n\n'
+                   '# IMPACT\nimpact:\n  strategic_weight: 0.8\n  key_insight: |\n    x\n\n'
+                   '# SOURCE_BASE\nraw\n')
+        p = tempfile.mktemp(suffix='.md')
+        with open(p, 'w', encoding='utf-8') as f:
+            f.write(content)
+        try:
+            d = _node_io.read_node(p)
+            self.assertEqual(d['strategic_weight'], 0.8)
+            self.assertIsInstance(d['timestamp'], float)
+            self.assertEqual(d['created'], '2026-01-02')
+        finally:
+            os.remove(p)
+
+
+class TestBuildIndex(unittest.TestCase):
+    def test_invert(self):
+        import _build_index
+        rev = _build_index.invert({'a': ['b', 'c'], 'b': ['c']})
+        self.assertEqual(rev['c'], ['a', 'b'])
+        self.assertEqual(rev['b'], ['a'])
+
+
+class TestCrosslink(unittest.TestCase):
+    def test_find_pairs_anchor_overlap(self):
+        import _crosslink
+        nodes = {
+            'A': {'id': 'A', 'constellation': None, 'anchors': ['x', 'y', 'z'], 'existing_links': set()},
+            'B': {'id': 'B', 'constellation': None, 'anchors': ['y', 'z', 'w'], 'existing_links': set()},
+            'C': {'id': 'C', 'constellation': None, 'anchors': ['q', 'r', 's'], 'existing_links': set()},
+        }
+        reasons = {tuple(sorted((a, b))) for a, b, _r in _crosslink.find_pairs(nodes)}
+        self.assertIn(('A', 'B'), reasons)
+        self.assertNotIn(('A', 'C'), reasons)
+
+
+class TestPreflight(unittest.TestCase):
+    def test_match_files(self):
+        import spine_preflight
+        m = spine_preflight.match_files({'src/auth.py': ['N1']}, ['src/auth.py'])
+        self.assertEqual(m['src/auth.py'], ['N1'])
+
+    def test_match_files_no_false_suffix(self):
+        import spine_preflight
+        m = spine_preflight.match_files({'utils.py': ['N2']}, ['my_utils.py'])
+        self.assertEqual(m, {})
+
+
+class TestNightDaemon(unittest.TestCase):
+    def test_decay_factor(self):
+        import night_daemon
+        self.assertEqual(night_daemon.decay_factor(0), 1.0)
+        self.assertEqual(night_daemon.decay_factor(20), 0.9)
+        self.assertEqual(night_daemon.decay_factor(60), 0.7)
+        self.assertEqual(night_daemon.decay_factor(100), 0.5)
+
+
+class TestMcpServer(unittest.TestCase):
+    def test_read_node(self):
+        try:
+            import mcp_server
+        except ImportError:
+            self.skipTest('fastmcp not installed')
+        d = mcp_server.read_node(os.path.join(NODES, 'KEDR_001.md'))
+        self.assertEqual(d['id'], 'KEDR_001')
+
+
 if __name__ == '__main__':
     unittest.main()

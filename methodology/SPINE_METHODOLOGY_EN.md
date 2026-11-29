@@ -139,8 +139,8 @@ status: active | superseded | historical      # facts don't decay; they get supe
 ### 4.1 Chronology
 
 `chronology.roots` / `chronology.after` form the linear memory spine. Link types
-(`:continuation`, `:genesis`, `:core`, `:origins`, `:contrast`, `:goal`,
-`:continuation`) are written after `::`.
+(`:continuation`, `:genesis`, `:core`, `:origins`, `:contrast`, `:goal`)
+are written after `::`.
 
 ### 4.2 Semantic links
 

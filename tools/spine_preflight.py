@@ -19,9 +19,9 @@ import subprocess
 import sys
 
 try:
-    from spine_memory._node_io import read_node, find_spine_root
+    from spine_memory._node_io import read_node, find_spine_root, paths_match
 except ImportError:
-    from _node_io import read_node, find_spine_root
+    from _node_io import read_node, find_spine_root, paths_match
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 ROOT = find_spine_root()
@@ -52,7 +52,7 @@ def match_files(code_index, files):
     for fp in files:
         hits = set()
         for ref_path, nids in code_index.items():
-            if fp == ref_path or fp.endswith(ref_path) or ref_path.endswith(fp):
+            if paths_match(fp, ref_path):
                 hits.update(nids)
         if hits:
             out[fp] = sorted(hits)

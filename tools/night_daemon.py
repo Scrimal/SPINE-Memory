@@ -55,40 +55,34 @@ def decay_factor(days):
     return 0.5
 
 
-def _node_stamp(content, path):
-    for key in ('last_accessed', 'updated', 'created'):
-        m = re.search(r'^%s:\s*(\d{4}-\d{2}-\d{2})' % key, content, re.MULTILINE)
-        if m:
-            try:
-                return datetime.strptime(m.group(1), '%Y-%m-%d').timestamp()
-            except ValueError:
-                pass
-    return os.path.getmtime(path)
-
-
 def read_node(path):
+    """Load a node through the canonical parser; expose daemon-facing fields."""
     d = _node_io.read_node(path)
-    with open(path, 'r', encoding='utf-8', errors='replace') as f:
-        content = f.read()
-    data = {
-        'id': d['id'] if d else os.path.basename(path).replace('.md', ''),
-        'impulse': d['impulse'] if d else '',
-        'weight': 0.0,
-        'sem_links': d['semantic_links'] if d else [],
-        'anchors': d['search_anchors'] if d else [],
-        'code_refs': d['code_refs'] if d else [],
-        'repo_ref': d['repo_ref'] if d else {},
-        'source_base': d['source_base'] if d else '',
-        'yaml_ok': d is not None,
-        'mtime': _node_stamp(content, path),
+    if d is None:
+        return {
+            'id': os.path.basename(path).replace('.md', ''),
+            'impulse': '',
+            'weight': 0.0,
+            'sem_links': [],
+            'anchors': [],
+            'code_refs': [],
+            'repo_ref': {},
+            'source_base': '',
+            'yaml_ok': False,
+            'mtime': os.path.getmtime(path),
+        }
+    return {
+        'id': d['id'],
+        'impulse': d['impulse'],
+        'weight': d['strategic_weight'] or 0.0,
+        'sem_links': d['semantic_links'],
+        'anchors': d['search_anchors'],
+        'code_refs': d['code_refs'],
+        'repo_ref': d['repo_ref'],
+        'source_base': d['source_base'],
+        'yaml_ok': True,
+        'mtime': d['timestamp'],
     }
-    m = re.search(r'strategic_weight:\s*([\d.]+)', content)
-    if m:
-        try:
-            data['weight'] = float(m.group(1))
-        except ValueError:
-            pass
-    return data
 
 
 def load_all(folders):

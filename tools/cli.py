@@ -6,6 +6,7 @@ Commands:
   spine index                                    rebuild reverse_index.json
   spine wander --from ID --hops N                traverse the graph
   spine preflight --files ...                    memory for changed code files
+  spine critic [nodes] [raw] [anchor_dump]       deterministic node audit
   spine mcp                                      start the MCP server
 
 All non-init commands forward to the sibling tool scripts, so they work both
@@ -157,12 +158,13 @@ SCRIPT_MAP = {
     'daemon': 'night_daemon.py',
     'benchmark': 'benchmark_tokens.py',
     'embed': '_embed_links.py',
+    'critic': '_critic_check.py',
 }
 
 
 def main():
     if len(sys.argv) < 2:
-        print('usage: spine <init|index|wander|preflight|mcp|audit|crosslink|hook|daemon|benchmark|embed> [args]')
+        print('usage: spine <init|index|wander|preflight|critic|mcp|audit|crosslink|hook|daemon|benchmark|embed> [args]')
         return
 
     cmd = sys.argv[1]
@@ -178,7 +180,7 @@ def main():
     script = SCRIPT_MAP.get(cmd)
     if not script:
         print('unknown command: %s' % cmd)
-        print('usage: spine <init|index|wander|preflight|mcp|audit|crosslink|hook|daemon|benchmark|embed> [args]')
+        print('usage: spine <init|index|wander|preflight|critic|mcp|audit|crosslink|hook|daemon|benchmark|embed> [args]')
         return
 
     subprocess.run([sys.executable, os.path.join(BASE, script)] + rest)
