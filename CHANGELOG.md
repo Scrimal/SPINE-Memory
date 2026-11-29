@@ -6,6 +6,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-11-29
+
+### Changed
+
+- PyPI publishing switched to Trusted Publishing (OIDC): `id-token: write`
+  instead of the `PYPI_API_TOKEN` secret.
+- Added `uv.lock` for reproducible builds.
+- Bumped `requires-python` to `>=3.10` (the `mcp`/`dev` extras depend on
+  `fastmcp`, which requires Python 3.10+); dropped the Python 3.9 classifier.
+
 ## [0.2.2] - 2026-11-29
 
 ### Added
