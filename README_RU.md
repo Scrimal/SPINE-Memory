@@ -84,7 +84,7 @@ SPINE организует память в **3-уровневую когнити
      двунаправленного обхода без изменения существующего YAML.
    - `strategic_weight` (0.0–1.0), `access_count`, `last_accessed` держат
      активные воспоминания «горячими», а спящие остывают без мёртвых ссылок.
-4. **Zero-token детерминированные предохранители.** `_critic_check.sh` и
+4. **Zero-token детерминированные предохранители.** `_critic_check.py` и
    `_quality_audit.py` проверяют структуру, лимиты длин (`IMPULSE <= 2 строк`,
    `SUMMARY <= 5 предложений`), соответствие канону якорей и сохранность
    `SOURCE_BASE >= 70%` байт мгновенными bash/Python-проверками — без циклов
@@ -154,7 +154,7 @@ flowchart LR
 ```
 
 Агент пишет черновик каждого узла во временный буфер (`TEMP`), прогоняет на нём
-`_critic_check.sh`, самостоятельно разруливает граничные случаи с ограниченной
+`_critic_check.py`, самостоятельно разруливает граничные случаи с ограниченной
 свободой (короткий исходник, десятичная точка, ошибочно принятая за конец
 предложения) без зависания в циклах самокритики и только затем атомарно
 коммитит валидный узел в боевой граф. Каждые 5 узлов тяжёлый контекст
@@ -194,7 +194,7 @@ flowchart LR
 └── tools/                     # утилиты валидации и обхода
     ├── cli.py                 # точка входа spine CLI
     ├── _node_io.py            # каноническое чтение/запись узлов
-    ├── _critic_check.sh
+    ├── _critic_check.py
     ├── _check_anchors.py
     ├── _crosslink.py
     ├── _wander.py
@@ -236,7 +236,7 @@ spine mcp                       # запустить MCP-сервер
 
 ```bash
 # 1. Автоаудит узлов (ожидается чистый PASS)
-bash tools/_critic_check.sh nodes raw anchors/anchor_dump.json
+python tools/_critic_check.py nodes raw anchors/anchor_dump.json
 
 # 2. Валидация якорей против канона
 python tools/_check_anchors.py nodes/KEDR_001.md --dump anchors/anchor_dump.json --quiet

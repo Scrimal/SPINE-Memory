@@ -38,7 +38,26 @@ try:
     from spine_memory import _node_io
 except ImportError:
     import _node_io
-METHODOLOGY_EN = os.path.join(BASE, '..', 'methodology', 'SPINE_METHODOLOGY_EN.md')
+
+
+def _methodology_path():
+    """Return the EN methodology path — packaged copy first, checkout fallback.
+
+    After ``pip install`` the file ships inside the ``spine_memory`` package
+    (package-data); ``importlib.resources`` finds it. From a source checkout it
+    is read from ``methodology/`` at the repo root.
+    """
+    try:
+        from importlib.resources import files as _files
+        p = _files('spine_memory').joinpath('SPINE_METHODOLOGY_EN.md')
+        if p.is_file():
+            return str(p)
+    except Exception:
+        pass
+    return os.path.join(BASE, '..', 'methodology', 'SPINE_METHODOLOGY_EN.md')
+
+
+METHODOLOGY_EN = _methodology_path()
 
 LAYERS = ('impulse', 'summary', 'cleaned', 'impact', 'source_base')
 

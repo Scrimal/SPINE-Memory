@@ -82,7 +82,7 @@ biological neural organization:
      traversal without mutating existing YAML.
    - `strategic_weight` (0.0–1.0), `access_count`, `last_accessed` keep active
      memories hot while dormant ones cool without dead links.
-4. **Zero-token deterministic guardrails.** `_critic_check.sh` and
+4. **Zero-token deterministic guardrails.** `_critic_check.py` and
    `_quality_audit.py` enforce structure, length caps (`IMPULSE <= 2 lines`,
    `SUMMARY <= 5 sentences`), anchor canon compliance, and `SOURCE_BASE >= 70%`
    byte retention via instant bash/Python checks — no LLM-vs-LLM critic loops.
@@ -151,7 +151,7 @@ flowchart LR
 ```
 
 The agent writes each node draft into a temporary buffer (`TEMP`), runs
-`_critic_check.sh` on it, resolves boundary cases on its own with bounded
+`_critic_check.py` on it, resolves boundary cases on its own with bounded
 discretion (e.g. a short source chunk, or a decimal point miscounted as a
 sentence terminator) without looping in self-criticism, and only then atomically
 commits the valid node into the production graph. Every 5 nodes the heavy
@@ -191,7 +191,7 @@ consumes model tokens).
 └── tools/                     # validation & traversal utilities
     ├── cli.py                 # spine CLI entry point
     ├── _node_io.py            # canonical node reader/writer
-    ├── _critic_check.sh
+    ├── _critic_check.py
     ├── _check_anchors.py
     ├── _crosslink.py
     ├── _wander.py
@@ -233,7 +233,7 @@ Or run directly from a checkout (no install):
 
 ```bash
 # 1. Auto-audit nodes (clean PASS expected)
-bash tools/_critic_check.sh nodes raw anchors/anchor_dump.json
+python tools/_critic_check.py nodes raw anchors/anchor_dump.json
 
 # 2. Validate anchors against the canon
 python tools/_check_anchors.py nodes/KEDR_001.md --dump anchors/anchor_dump.json --quiet

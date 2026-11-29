@@ -6,6 +6,26 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.4] - 2026-11-29
+
+### Added
+
+- `spine://methodology` now works after `pip install`: the EN methodology is
+  packaged via `package-data` and read through `importlib.resources`.
+- Bilingual `night_daemon` stopwords (RU | EN) for `answer_question`.
+
+### Fixed
+
+- `_quality_audit`: `S>C_RATIO` / `IMP>SUM` compare line counts again (the
+  sentence-counter switch had briefly mixed sentences with lines).
+- README/RU now point to `_critic_check.py` / `spine critic` instead of the
+  legacy shell script.
+
+### Changed
+
+- `publish.yml`: post-build wheel smoke test (install `dist/*.whl`, `spine --help`,
+  assert the packaged methodology file) before uploading to PyPI.
+
 ## [0.2.3] - 2026-11-29
 
 ### Changed

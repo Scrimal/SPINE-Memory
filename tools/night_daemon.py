@@ -37,11 +37,19 @@ DEFAULT_NODES = os.path.join(ROOT, 'nodes')
 DEFAULT_THOUGHTS = os.path.join(ROOT, 'thoughts')
 INBOX = os.path.join(DEFAULT_THOUGHTS, 'inbox.md')
 
-STOPWORDS = set(
+STOPWORDS_RU = set(
     'в на как что и для с по от из о при до не но а у за к или это он она они '
     'мы вы ты мне нас тебе чем кто чего где когда почему зачем какой какая '
     'какие сегодня завтра про без под над об'.split()
 )
+STOPWORDS_EN = set(
+    'the a an and or but if then else for with in on at by to from of is are '
+    'was were be been being it its this that these those we you he she they '
+    'them his her their our your i me my mine not no yes do does did will '
+    'would can could should may might have has had what which who whom whose '
+    'when where why how'.split()
+)
+STOPWORDS = STOPWORDS_RU | STOPWORDS_EN
 ID_RE = re.compile(r'^[A-Za-z]+[_-]?\d+')
 
 
