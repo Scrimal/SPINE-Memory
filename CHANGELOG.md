@@ -6,6 +6,27 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.5] - 2026-11-29
+
+### Added
+
+- `docs/DECISIONS.md` — journal of fixes and lessons ("why" + "how not to
+  repeat", complements the "what" in CHANGELOG).
+
+### Fixed
+
+- `spine critic` now propagates the exit code (`sys.exit(res.returncode)`); a
+  failing critic no longer lets CI pass silently.
+- `_embed_links.inject_embed_links` keeps the closing `---` when
+  `## EMBED_LINKS` is the last section (no more `[NO_CLOSE]`).
+- `night_daemon`: `inbox.md` resolved from `--thoughts-dir`; inbox removed only
+  after the report is written; temporal decay disabled for `active` and
+  CODE_MEMORY (`kind: adr|postmortem|gotcha|contract`) nodes.
+- `_critic_check._raw_path` matches `raw/U*.md` only when `chronology.roots`
+  points to `[[U...]]` (no more `ADR_001` -> `raw/U001.md` false match).
+- CI: Python critic (not bash), OS matrix `ubuntu-latest` + `windows-latest`,
+  and `git diff --exit-code` on generated indexes.
+
 ## [0.2.4] - 2026-11-29
 
 ### Added

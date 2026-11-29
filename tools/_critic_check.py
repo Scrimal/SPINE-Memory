@@ -48,11 +48,18 @@ def _impulse_lines(impulse):
     return len([l for l in impulse.split('\n') if l.strip()])
 
 
-def _raw_path(raw_dir, node_id):
-    m = re.search(r'(\d+)$', node_id)
+def _raw_path(d, raw_dir):
+    """Match ``raw/U*.md`` only when ``chronology.roots`` points to it.
+
+    Otherwise CODE_MEMORY nodes like ``ADR_001`` would falsely match
+    ``raw/U001.md`` just because their id ends in the same digits.
+    """
+    chrono = d.get('chronology') or {}
+    roots = chrono.get('roots', '') if isinstance(chrono, dict) else ''
+    m = re.search(r'\[\[(U\d+)\]\]', str(roots))
     if not m:
         return None
-    p = os.path.join(raw_dir, 'U' + m.group(1) + '.md')
+    p = os.path.join(raw_dir, m.group(1) + '.md')
     return p if os.path.exists(p) else None
 
 
@@ -92,7 +99,7 @@ def check_node(path, raw_dir, canon):
         fails.append('SUMMARY(%d)' % ssum)
 
     # 3. SOURCE_BASE retention (only when the matching raw chunk exists).
-    raw_path = _raw_path(raw_dir, d['id'])
+    raw_path = _raw_path(d, raw_dir)
     if raw_path:
         raw_size = os.path.getsize(raw_path)
         src_size = len(d['source_base'].encode('utf-8'))

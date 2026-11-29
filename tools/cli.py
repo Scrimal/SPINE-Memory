@@ -183,7 +183,8 @@ def main():
         print('usage: spine <init|index|wander|preflight|critic|mcp|audit|crosslink|hook|daemon|benchmark|embed> [args]')
         return
 
-    subprocess.run([sys.executable, os.path.join(BASE, script)] + rest)
+    res = subprocess.run([sys.executable, os.path.join(BASE, script)] + rest)
+    sys.exit(res.returncode)
 
 
 if __name__ == '__main__':

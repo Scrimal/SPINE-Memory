@@ -35,7 +35,6 @@ except ImportError:
 ROOT = _node_io.find_spine_root()
 DEFAULT_NODES = os.path.join(ROOT, 'nodes')
 DEFAULT_THOUGHTS = os.path.join(ROOT, 'thoughts')
-INBOX = os.path.join(DEFAULT_THOUGHTS, 'inbox.md')
 
 STOPWORDS_RU = set(
     'в на как что и для с по от из о при до не но а у за к или это он она они '
@@ -77,6 +76,8 @@ def read_node(path):
             'repo_ref': {},
             'source_base': '',
             'yaml_ok': False,
+            'kind': None,
+            'status': None,
             'mtime': os.path.getmtime(path),
         }
     return {
@@ -89,6 +90,8 @@ def read_node(path):
         'repo_ref': d['repo_ref'],
         'source_base': d['source_base'],
         'yaml_ok': True,
+        'kind': d['kind'],
+        'status': d['status'],
         'mtime': d['timestamp'],
     }
 
@@ -149,10 +152,11 @@ def audit(nodes, repo=None):
     return metrics
 
 
-def read_inbox():
-    if not os.path.exists(INBOX):
+def read_inbox(thoughts_dir):
+    inbox = os.path.join(thoughts_dir, 'inbox.md')
+    if not os.path.exists(inbox):
         return ''
-    with open(INBOX, 'r', encoding='utf-8') as f:
+    with open(inbox, 'r', encoding='utf-8') as f:
         return f.read().strip()
 
 
@@ -192,7 +196,7 @@ def main():
     folders = args.folder or [DEFAULT_NODES]
     nodes = load_all(folders)
     met = audit(nodes, args.repo)
-    question = read_inbox()
+    question = read_inbox(args.thoughts_dir)
 
     todo = []
     if args.todo_file and os.path.exists(args.todo_file):
@@ -200,7 +204,12 @@ def main():
             todo = [l.strip().lstrip('- ').strip()
                     for l in f if l.strip().startswith('-')]
 
+    CODE_KINDS = {'adr', 'postmortem', 'gotcha', 'contract'}
+
     def eff_weight(nd):
+        # CODE_MEMORY nodes and active nodes stay hot — no temporal decay.
+        if nd['status'] == 'active' or nd['kind'] in CODE_KINDS:
+            return nd['weight']
         days = (now - nd['mtime']) / 86400.0
         return nd['weight'] * decay_factor(days)
 
@@ -242,8 +251,6 @@ def main():
         else:
             lines.append('- по якорям точных попаданий нет')
         lines.append('')
-        if os.path.exists(INBOX):
-            os.remove(INBOX)
 
     lines.append('## 🔧 Мне (self-audit)')
     lines.append('')
@@ -279,6 +286,11 @@ def main():
 
     with open(out_path, 'w', encoding='utf-8') as f:
         f.write('\n'.join(lines) + '\n')
+
+    if question:
+        inbox = os.path.join(args.thoughts_dir, 'inbox.md')
+        if os.path.exists(inbox):
+            os.remove(inbox)
 
     print('nodes: %d | yaml_broken: %d | source_empty: %d | isolated: %d' % (
         met['total'], len(met['yaml_broken']), len(met['source_empty']),

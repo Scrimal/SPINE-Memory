@@ -31,7 +31,7 @@ def inject_embed_links(content, links):
         if s.startswith('## EMBED_LINKS'):
             skip = True
             continue
-        if skip and s.startswith('## ') and s != '## EMBED_LINKS':
+        if skip and (s.startswith('## ') or s == '---'):
             skip = False
         if not skip:
             out.append(line)
