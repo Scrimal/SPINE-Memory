@@ -86,18 +86,45 @@ def read_node(path):
     }
 
 
-def load_index():
-    node_index, anchor_index = {}, {}
-    nodes_dir = os.path.join(_node_io.find_spine_root(), 'nodes')
+def _nodes_mtime_key(nodes_dir):
+    """Return a cheap (file_count, max_mtime) fingerprint for nodes_dir."""
     if not os.path.isdir(nodes_dir):
-        return node_index, anchor_index
-    for fn in sorted(os.listdir(nodes_dir)):
-        if not fn.endswith('.md'):
-            continue
-        data = read_node(os.path.join(nodes_dir, fn))
-        node_index[data['id']] = data
-        for a in data['anchors']:
-            anchor_index.setdefault(a, []).append(data['id'])
+        return (0, 0)
+    files = [os.path.join(nodes_dir, fn) for fn in os.listdir(nodes_dir)
+             if fn.endswith('.md')]
+    if not files:
+        return (0, 0)
+    return (len(files), max(os.path.getmtime(f) for f in files))
+
+
+_INDEX_CACHE = {'key': None, 'node_index': {}, 'anchor_index': {}}
+
+
+def load_index():
+    """Load node/anchor index, cached by (file_count, max_mtime).
+
+    Every MCP call used to re-scan and re-parse the whole nodes/ dir. On a
+    500-10 000 node graph that is pointless latency; the cache invalidates
+    whenever any .md is added/removed or its mtime changes.
+    """
+    nodes_dir = os.path.join(_node_io.find_spine_root(), 'nodes')
+    key = _nodes_mtime_key(nodes_dir)
+    if _INDEX_CACHE['key'] == key:
+        return _INDEX_CACHE['node_index'], _INDEX_CACHE['anchor_index']
+
+    node_index, anchor_index = {}, {}
+    if os.path.isdir(nodes_dir):
+        for fn in sorted(os.listdir(nodes_dir)):
+            if not fn.endswith('.md'):
+                continue
+            data = read_node(os.path.join(nodes_dir, fn))
+            node_index[data['id']] = data
+            for a in data['anchors']:
+                anchor_index.setdefault(a, []).append(data['id'])
+
+    _INDEX_CACHE['key'] = key
+    _INDEX_CACHE['node_index'] = node_index
+    _INDEX_CACHE['anchor_index'] = anchor_index
     return node_index, anchor_index
 
 
@@ -131,14 +158,21 @@ def spine_wander(start: str, hops: int = 2, include_embed: bool = False) -> list
     node_index, anchor_index = load_index()
 
     current = start
-    if start not in node_index and start in anchor_index:
-        current = anchor_index[start][0]
-    if current not in node_index:
+    starts = []
+    if start in node_index:
+        starts = [start]
+    elif start in anchor_index:
+        # An anchor can point at several nodes; seed BFS with all of them,
+        # not just the first one (the old code silently dropped the rest).
+        starts = list(anchor_index[start])
+    else:
         return [{'error': f'node or anchor not found: {start}'}]
 
     visited = []
-    queue = deque([(current, 0)])
+    queue = deque()
     seen = set()
+    for s in starts:
+        queue.append((s, 0))
     while queue:
         nid, depth = queue.popleft()
         if nid in seen or depth > hops:

@@ -176,14 +176,18 @@ def parse_frontmatter(fm_text):
         key = m.group(1)
         rest = m.group(2).strip()
 
-        # Inline list.
-        if rest.startswith('[') and rest.endswith(']'):
+        # Inline list. A wikilink value like ``hub: [[Кедр_Связь]]`` also
+        # starts/ends with brackets but is a scalar, not a list — skip it.
+        if rest.startswith('[') and rest.endswith(']') and not rest.startswith('[['):
             data[key] = parse_list(rest)
             i += 1
             continue
 
         # Block value: collect following lines more indented than the key.
-        if rest == '':
+        # Also treat 'key: # comment' (bare comment after the colon) as a
+        # block-style key, so 'semantic_links: # links\n  - item' keeps its
+        # list instead of being misread as an empty scalar.
+        if rest == '' or rest.startswith('#'):
             base_indent = _indent(line)
             block = []
             j = i + 1
@@ -252,8 +256,10 @@ def extract_section(content, name):
     out = []
     for i, line in enumerate(lines[start + 1:], start=start + 1):
         s = line.strip()
-        # H2 metadata boundary — always stops (EMBED_LINKS / SEMANTIC_LINKS).
-        if s.startswith('## '):
+        # H2 metadata boundary — stop ONLY on the two known service sections,
+        # not on any ``## `` heading (raw logs inside SOURCE_BASE may contain
+        # their own ``## `` headers that must not truncate the section).
+        if s == '## EMBED_LINKS' or s == '## SEMANTIC_LINKS':
             break
         if is_source:
             # SOURCE_BASE: do NOT stop on '# ' (raw logs may contain comments);
@@ -396,10 +402,16 @@ def add_semantic_link(path, target, reason):
     fm_text = fm_text.rstrip('\n')
 
     if 'semantic_links:' in fm_text:
-        # Clear an empty inline list before inserting, then append.
+        # Clear an empty inline list before inserting.
         fm_new = re.sub(r'semantic_links:\s*\[\]', 'semantic_links:', fm_text, count=1)
-        fm_new = fm_new.replace(
-            'semantic_links:', 'semantic_links:\n  - "%s"' % new_link, 1)
+        # Append AFTER the whole 'semantic_links:' line (including any trailing
+        # '# comment'), never mid-line. A plain .replace('semantic_links:', ...)
+        # would leave a stray ' # comment' glued to the new item (or corrupt an
+        # inline '[...]' list). re.sub over the full line keeps it intact.
+        fm_new = re.sub(
+            r'^(semantic_links:.*)$',
+            r'\1\n  - "%s"' % new_link,
+            fm_new, count=1, flags=re.MULTILINE)
     else:
         fm_new = fm_text.rstrip() + '\nsemantic_links:\n  - "%s"' % new_link
 

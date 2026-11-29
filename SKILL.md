@@ -16,7 +16,8 @@ from a SPINE Markdown/YAML knowledge graph.
    `SOURCE_BASE` during routing or synthesis — it is the lossless basement for
    deep drill-down and fine-tuning.
 2. **Staging Discipline.** Draft new nodes in a temporary staging folder,
-   validate them via `tools/_critic_check.sh`, fix issues, and commit atomically.
+   validate them via `spine critic` (`python tools/_critic_check.py`), fix
+   issues, and commit atomically.
 3. **Context Compaction.** Compact working context into short snapshots every
    5 nodes during batch ingestion.
 
@@ -37,7 +38,7 @@ from a SPINE Markdown/YAML knowledge graph.
 
 ```bash
 # validate nodes
-bash tools/_critic_check.sh nodes raw anchors/anchor_dump.json
+spine critic nodes raw anchors/anchor_dump.json
 
 # validate anchors against canon
 python tools/_check_anchors.py nodes/<ID>.md --dump anchors/anchor_dump.json --quiet

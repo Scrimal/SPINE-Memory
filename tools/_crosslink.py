@@ -99,7 +99,13 @@ def apply_link(nid, target, reason, nodes, max_links):
         return False
     if len(nd['existing_links']) >= max_links:
         return False
-    return _node_io.add_semantic_link(nd['path'], target, reason)
+    if _node_io.add_semantic_link(nd['path'], target, reason):
+        # Keep the in-memory set in sync with the file, otherwise a node hit
+        # by several pairs in one run would never see its own new links and
+        # the max_links cap inside apply_link would be silently bypassed.
+        nd['existing_links'].add(target)
+        return True
+    return False
 
 
 def main():

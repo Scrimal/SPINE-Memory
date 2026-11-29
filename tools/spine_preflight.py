@@ -62,6 +62,16 @@ def match_files(code_index, files):
     return out
 
 
+def filter_gotcha(matched, impulses):
+    """Drop matched ids with no impulse (non-gotcha in --gotcha-only mode)."""
+    out = {}
+    for fp, nids in matched.items():
+        keep = [n for n in nids if n in impulses]
+        if keep:
+            out[fp] = keep
+    return out
+
+
 def main():
     p = argparse.ArgumentParser(description='SPINE preflight: memory for changed files')
     p.add_argument('--repo', default=None, help='git repo to diff')
@@ -94,6 +104,12 @@ def main():
     code_index = load_code_index(args.index)
     matched = match_files(code_index, files)
     impulses = load_node_impulses(args.nodes, gotcha_only=args.gotcha_only)
+
+    # In --gotcha-only the impulse map only holds active gotchas; a matched
+    # ADR/post-mortem would print a bare '—' and break the --quiet write-hook.
+    # Drop matched ids that have no impulse so the mode stays truly silent.
+    if args.gotcha_only:
+        matched = filter_gotcha(matched, impulses)
 
     if not matched:
         if not args.quiet:

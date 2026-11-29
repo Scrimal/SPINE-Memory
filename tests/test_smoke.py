@@ -198,6 +198,67 @@ class TestPreflightGotchaOnly(unittest.TestCase):
         finally:
             shutil.rmtree(d, ignore_errors=True)
 
+    def test_filter_gotcha_drops_non_gotcha_matches(self):
+        # Regression: in --gotcha-only an ADR/post-mortem match must not leak
+        # into the report as a bare '—' (would break --quiet write-hooks).
+        import spine_preflight
+        matched = {'pyproject.toml': ['G1', 'ADR_001']}
+        impulses = {'G1': 'pypi duplicate version'}
+        out = spine_preflight.filter_gotcha(matched, impulses)
+        self.assertEqual(out, {'pyproject.toml': ['G1']})
+
+
+class TestParseFrontmatterWikilink(unittest.TestCase):
+    def test_hub_wikilink_is_scalar_not_list(self):
+        # Regression: 'hub: [[Кедр_Связь]]' used to be parsed as ['[Кедр_Связь]']
+        # because it starts and ends with brackets.
+        fm = _node_io.parse_frontmatter('id: T1\nhub: [[Кедр_Связь]]\nsearch_anchors:\n  - aaa\n  - bbb\n  - ccc\n')
+        self.assertIsInstance(fm['hub'], str)
+        self.assertEqual(fm['hub'], '[[Кедр_Связь]]')
+
+
+class TestSourceBaseH2Protection(unittest.TestCase):
+    def test_h2_heading_inside_source_does_not_truncate(self):
+        # SOURCE_BASE may contain its own '## ' headers; only the service
+        # '## EMBED_LINKS' / '## SEMANTIC_LINKS' boundaries may stop it.
+        content = ('---\nid: T1\ndomain: X\nsearch_anchors:\n'
+                   '  - aaa\n  - bbb\n  - ccc\n---\n\n'
+                   '# IMPULSE\nimp\n\n# SOURCE_BASE\n'
+                   'line1\n## Внутренний заголовок\nline2\n## EMBED_LINKS\n- [[T2]]\n')
+        p = tempfile.mktemp(suffix='.md')
+        with open(p, 'w', encoding='utf-8') as f:
+            f.write(content)
+        try:
+            d = _node_io.read_node(p)
+            self.assertIn('## Внутренний заголовок', d['source_base'])
+            self.assertIn('line2', d['source_base'])
+            self.assertNotIn('## EMBED_LINKS', d['source_base'])
+        finally:
+            os.remove(p)
+
+
+class TestAddSemanticLinkWithComment(unittest.TestCase):
+    def test_semantic_links_with_trailing_comment_stays_valid(self):
+        # Regression: 'semantic_links: # links' followed by a block list used
+        # to move the '# links' comment onto the new item (or corrupt an inline
+        # list). The comment must stay on the semantic_links line.
+        content = ('---\nid: T1\ndomain: X\nsemantic_links: # links\n'
+                   '  - "[[T2]]::x"\nsearch_anchors:\n'
+                   '  - aaa\n  - bbb\n  - ccc\n---\n\n# IMPULSE\nimp\n')
+        p = tempfile.mktemp(suffix='.md')
+        with open(p, 'w', encoding='utf-8') as f:
+            f.write(content)
+        try:
+            self.assertTrue(_node_io.add_semantic_link(p, 'T3', 'reason'))
+            with open(p, 'r', encoding='utf-8') as f:
+                out = f.read()
+            self.assertIn('semantic_links: # links\n', out)
+            d = _node_io.read_node(p)
+            self.assertIn('T3', d['semantic_links'])
+            self.assertIn('T2', d['semantic_links'])
+        finally:
+            os.remove(p)
+
 
 class TestNightDaemon(unittest.TestCase):
     def test_decay_factor(self):

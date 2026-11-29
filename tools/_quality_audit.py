@@ -72,7 +72,7 @@ def read_node(path, raw_folder):
         result['issues'].append('[NO_VEC]')
     if result['sem_links'] < 1:
         result['issues'].append('[NO_SEM]')
-    if not d['chronology']:
+    if not d['chronology'] and not is_code_node:
         result['issues'].append('[NO_CHRONO]')
     if not content.strip().endswith('---'):
         result['issues'].append('[NO_CLOSE]')
@@ -90,7 +90,9 @@ def read_node(path, raw_folder):
 
     cln_lines = count_lines(d['cleaned_data'])
     result['cleaned'] = cln_lines
-    if cln_lines < 10:
+    # CODE_MEMORY scaffolds start with a one-line 'TODO' CLEANED_DATA; don't
+    # flag them for being below the 10-line content threshold.
+    if cln_lines < 10 and not is_code_node:
         result['issues'].append('CLEANED:%d' % cln_lines)
 
     src_lines = count_lines(d['source_base'])
@@ -114,8 +116,13 @@ def read_node(path, raw_folder):
     if len(result['anchors']) > 5:
         result['issues'].append('ANCHORS:%d' % len(result['anchors']))
 
-    # SOURCE_BASE / raw retention ratio
-    if num_id and raw_folder:
+    # SOURCE_BASE / raw retention ratio. Only compare against raw/U*.md when
+    # chronology.roots actually points at a [[U...]] source; otherwise a
+    # CODE_MEMORY node whose id happens to end in digits (ADR_001) would be
+    # falsely matched against raw/U001.md.
+    roots = d['chronology'].get('roots', '') if d['chronology'] else ''
+    has_u_root = bool(re.search(r'\[\[U\d+\]\]', roots))
+    if num_id and raw_folder and has_u_root:
         raw_path = os.path.join(raw_folder, 'U' + num_id + '.md')
         if os.path.exists(raw_path):
             raw_size = os.path.getsize(raw_path)

@@ -27,9 +27,7 @@ jobs:
       - name: Anchor validation
         shell: bash
         run: |
-          for n in 001 002 003 004 005 006; do
-            python tools/_check_anchors.py nodes/KEDR_$n.md --dump anchors/anchor_dump.json --quiet
-          done
+          python -c "import glob, subprocess, sys; [sys.exit(1) for f in sorted(glob.glob('nodes/*.md')) if subprocess.call([sys.executable, 'tools/_check_anchors.py', f, '--dump', 'anchors/anchor_dump.json', '--quiet'])]"
 
       - name: Quality audit
         run: python tools/_quality_audit.py --nodes nodes --raw raw
@@ -48,6 +46,17 @@ jobs:
 
       - name: Unit tests
         run: python -m unittest discover -s tests
+
+      - name: Packaging smoke (pip install .)
+        shell: bash
+        run: |
+          pip install --no-deps .
+          d=$(python -c "import tempfile; print(tempfile.mkdtemp())")
+          cd "$d"
+          spine init --preset dev
+          spine index
+          spine critic nodes raw anchors/anchor_dump.json
+          python -c "from importlib.resources import files; p = files('spine_memory').joinpath('SPINE_METHODOLOGY_EN.md'); assert p.is_file(), 'methodology missing'; print('methodology OK')"
 
       - name: Token benchmark
         run: python tools/benchmark_tokens.py

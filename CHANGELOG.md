@@ -6,6 +6,37 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.6] - 2026-11-30
+
+### Fixed
+
+- `spine_preflight --gotcha-only` now filters matched ids by the impulse map,
+  so ADR/post-mortem hits no longer leak as bare `—` and break the `--quiet`
+  write-hook mode.
+- `_node_io.parse_frontmatter` no longer parses a wikilink scalar like
+  `hub: [[Кедр_Связь]]` as an inline list; `key: # comment` followed by a block
+  list keeps its list instead of being misread as an empty scalar.
+- `_node_io.extract_section` stops `SOURCE_BASE` only on the service
+  `## EMBED_LINKS` / `## SEMANTIC_LINKS` headings, not on any `## ` heading
+  (raw logs may contain their own headers).
+- `_node_io.add_semantic_link` appends after the full `semantic_links:` line,
+  so a trailing `# comment` (or an inline `[...]`) no longer gets glued to the
+  new item and corrupts the YAML.
+- `_crosslink.apply_link` keeps the in-memory `existing_links` set in sync with
+  the file after a successful write (the per-node `max` cap was otherwise
+  bypassed across multiple pairs in one run).
+- `_git_hook` now scaffolds ≥3 two-token anchors by default (single-token kind
+  names like `gotcha` failed `_check_anchors` `MIN_TOKENS=2`).
+- `_quality_audit` only compares `SOURCE_BASE` against `raw/U*.md` when
+  `chronology.roots` points to `[[U...]]`, and no longer requires
+  `hub`/`chronology`/`CLEANED>=10` for CODE_MEMORY scaffolds.
+- `mcp_server.spine_wander` seeds BFS with all nodes behind an anchor (not just
+  the first), and `load_index` is cached by `(file_count, max_mtime)`.
+- Docs: `SKILL.md` / `SPINE_METHODOLOGY_EN.md` reference `spine critic`
+  (`python tools/_critic_check.py`) instead of the legacy bash `_critic_check.sh`.
+- CI: anchor validation is a cross-platform `glob` one-liner (no hardcoded
+  `001..006`), plus a `pip install .` packaging smoke from a temp dir.
+
 ## [0.2.5] - 2026-11-29
 
 ### Added
