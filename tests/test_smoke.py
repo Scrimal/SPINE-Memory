@@ -177,6 +177,28 @@ class TestPreflight(unittest.TestCase):
         self.assertEqual(m, {})
 
 
+class TestPreflightGotchaOnly(unittest.TestCase):
+    def test_load_node_impulses_filters_active_gotcha(self):
+        import spine_preflight
+        import shutil
+        d = tempfile.mkdtemp()
+        try:
+            with open(os.path.join(d, 'G1.md'), 'w', encoding='utf-8') as f:
+                f.write('---\nid: G1\nkind: gotcha\nstatus: active\nsearch_anchors:\n'
+                        '  - aaa\n  - bbb\n  - ccc\n---\n\n# IMPULSE\nimp1\n\n# SOURCE_BASE\nx\n')
+            with open(os.path.join(d, 'N1.md'), 'w', encoding='utf-8') as f:
+                f.write('---\nid: N1\ndomain: X\nsearch_anchors:\n'
+                        '  - aaa\n  - bbb\n  - ccc\n---\n\n# IMPULSE\nimp2\n\n# SOURCE_BASE\nx\n')
+            idx_all = spine_preflight.load_node_impulses(d)
+            idx_gotcha = spine_preflight.load_node_impulses(d, gotcha_only=True)
+            self.assertIn('G1', idx_all)
+            self.assertIn('N1', idx_all)
+            self.assertIn('G1', idx_gotcha)
+            self.assertNotIn('N1', idx_gotcha)
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+
 class TestNightDaemon(unittest.TestCase):
     def test_decay_factor(self):
         import night_daemon

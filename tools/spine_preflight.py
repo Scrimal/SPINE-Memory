@@ -33,7 +33,7 @@ def load_code_index(path):
     return data.get('code_index', {})
 
 
-def load_node_impulses(nodes_dir):
+def load_node_impulses(nodes_dir, gotcha_only=False):
     idx = {}
     if not os.path.isdir(nodes_dir):
         return idx
@@ -41,8 +41,11 @@ def load_node_impulses(nodes_dir):
         if not fn.endswith('.md'):
             continue
         d = read_node(os.path.join(nodes_dir, fn))
-        if d:
-            idx[d['id']] = d['impulse'] or d['summary'] or ''
+        if not d:
+            continue
+        if gotcha_only and (d['kind'] != 'gotcha' or d['status'] != 'active'):
+            continue
+        idx[d['id']] = d['impulse'] or d['summary'] or ''
     return idx
 
 
@@ -65,6 +68,10 @@ def main():
     p.add_argument('--files', nargs='*', default=None, help='explicit file list')
     p.add_argument('--index', default=os.path.join(ROOT, 'reverse_index.json'))
     p.add_argument('--nodes', default=os.path.join(ROOT, 'nodes'))
+    p.add_argument('--gotcha-only', action='store_true',
+                   help='only report active gotcha nodes (kind: gotcha, status: active)')
+    p.add_argument('--quiet', action='store_true',
+                   help='one line per hit; stay silent when nothing matches (for write-hooks)')
     args = p.parse_args()
 
     files = list(args.files) if args.files else []
@@ -86,17 +93,21 @@ def main():
 
     code_index = load_code_index(args.index)
     matched = match_files(code_index, files)
-    impulses = load_node_impulses(args.nodes)
+    impulses = load_node_impulses(args.nodes, gotcha_only=args.gotcha_only)
 
     if not matched:
-        print('no SPINE memory for changed files')
+        if not args.quiet:
+            print('no SPINE memory for changed files')
         return
 
     for fp, nids in matched.items():
-        print('## %s' % fp)
         for nid in nids:
             imp = (impulses.get(nid, '') or '').replace('\n', ' ')[:120]
-            print('- %s: %s' % (nid, imp or '—'))
+            if args.quiet:
+                print('%s: %s' % (nid, imp or '—'))
+            else:
+                print('## %s' % fp)
+                print('- %s: %s' % (nid, imp or '—'))
 
 
 if __name__ == '__main__':
