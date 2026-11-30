@@ -2,7 +2,7 @@
 
 > Read this in: [English](README.md) · [Русский](README_RU.md)
 
-![CI](https://github.com/Scrimal/SPINE-Memory/actions/workflows/ci.yml/badge.svg) <img width="781" height="543" alt="image" src="https://github.com/user-attachments/assets/3332b58b-06f9-432f-a6fd-6bb6f7040c38" />
+![CI](https://github.com/Scrimal/SPINE-Memory/actions/workflows/ci.yml/badge.svg) [![PyPkgScore](https://www.pypkgscore.com/badge/spine-memory.svg)](https://www.pypkgscore.com/p/spine-memory/)
 
 
 **SPINE** is a lightweight Markdown- and YAML-based cognitive memory framework
