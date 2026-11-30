@@ -2,7 +2,8 @@
 
 > Read this in: [English](README.md) · [Русский](README_RU.md)
 
-![CI](https://github.com/Scrimal/SPINE-Memory/actions/workflows/ci.yml/badge.svg)
+![CI](https://github.com/Scrimal/SPINE-Memory/actions/workflows/ci.yml/badge.svg) <img width="781" height="543" alt="image" src="https://github.com/user-attachments/assets/3332b58b-06f9-432f-a6fd-6bb6f7040c38" />
+
 
 **SPINE** is a lightweight Markdown- and YAML-based cognitive memory framework
 that gives LLM agents persistent, scalable, low-latency long-term memory without
