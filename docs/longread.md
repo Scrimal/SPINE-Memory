@@ -166,9 +166,9 @@ Scrimal предлагает **федерацию контуров**: два н�
 | :--- | :--- | :--- | :--- |
 | 1 | KEDR_001 | прогрессивное раскрытие (impulse/summary/source_base) | `read_node` |
 | 2 | KEDR_002 | поиск по якорям, режим суфлёра | `_wander.py` |
-| 3 | KEDR_003 | фильтрация, протокол очистки | `_critic_check.sh` |
+| 3 | KEDR_003 | фильтрация, протокол очистки | `spine critic` (`_critic_check.py`) |
 | 4 | KEDR_003 | ночная консолидация, самоаудит | `night_daemon.py` |
-| 5 | KEDR_004 | разделение semantic vs embed | `_build_index.py` |
+| 5 | KEDR_004 | разделение semantic vs embed | `_build_index.py` (recursive + `cache.json`) |
 | 6 | KEDR_005 | preflight-радар, дрейф, repo_ref | `spine_preflight.py` |
 | 7 | KEDR_005 | федерация пространств | `find_spine_root()` |
 | 8 | KEDR_006 | cold tier, сжатие импульса | `_node_io.py` |
