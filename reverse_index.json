@@ -1,4 +1,55 @@
 {
+  "code_index": {},
+  "embed_forward": {
+    "KEDR_001": [
+      "KEDR_002",
+      "KEDR_003"
+    ],
+    "KEDR_002": [
+      "KEDR_001",
+      "KEDR_003"
+    ],
+    "KEDR_003": [
+      "KEDR_001",
+      "KEDR_002"
+    ],
+    "KEDR_004": [
+      "KEDR_003",
+      "KEDR_005"
+    ],
+    "KEDR_005": [
+      "KEDR_004",
+      "KEDR_006"
+    ],
+    "KEDR_006": [
+      "KEDR_005"
+    ]
+  },
+  "embed_reverse": {
+    "KEDR_001": [
+      "KEDR_002",
+      "KEDR_003"
+    ],
+    "KEDR_002": [
+      "KEDR_001",
+      "KEDR_003"
+    ],
+    "KEDR_003": [
+      "KEDR_001",
+      "KEDR_002",
+      "KEDR_004"
+    ],
+    "KEDR_004": [
+      "KEDR_005"
+    ],
+    "KEDR_005": [
+      "KEDR_004",
+      "KEDR_006"
+    ],
+    "KEDR_006": [
+      "KEDR_005"
+    ]
+  },
   "forward": {
     "KEDR_001": [
       "KEDR_002",
@@ -29,91 +80,40 @@
     ]
   },
   "reverse": {
+    "KEDR_001": [
+      "KEDR_002"
+    ],
     "KEDR_002": [
       "KEDR_001",
       "KEDR_003"
+    ],
+    "KEDR_003": [
+      "KEDR_002",
+      "KEDR_004"
+    ],
+    "KEDR_004": [
+      "KEDR_005"
+    ],
+    "KEDR_005": [
+      "KEDR_004",
+      "KEDR_006"
+    ],
+    "KEDR_006": [
+      "KEDR_005"
+    ],
+    "Кедр_Карта": [
+      "KEDR_002"
+    ],
+    "Кедр_Психология": [
+      "KEDR_005"
     ],
     "Кедр_Связь": [
       "KEDR_001",
       "KEDR_004",
       "KEDR_006"
     ],
-    "KEDR_001": [
-      "KEDR_002"
-    ],
-    "KEDR_003": [
-      "KEDR_002",
-      "KEDR_004"
-    ],
-    "Кедр_Карта": [
-      "KEDR_002"
-    ],
     "Кедр_Тайны_Груза": [
       "KEDR_003"
-    ],
-    "KEDR_005": [
-      "KEDR_004",
-      "KEDR_006"
-    ],
-    "KEDR_004": [
-      "KEDR_005"
-    ],
-    "KEDR_006": [
-      "KEDR_005"
-    ],
-    "Кедр_Психология": [
-      "KEDR_005"
     ]
-  },
-  "embed_forward": {
-    "KEDR_001": [
-      "KEDR_002",
-      "KEDR_003"
-    ],
-    "KEDR_002": [
-      "KEDR_001",
-      "KEDR_003"
-    ],
-    "KEDR_003": [
-      "KEDR_001",
-      "KEDR_002"
-    ],
-    "KEDR_004": [
-      "KEDR_003",
-      "KEDR_005"
-    ],
-    "KEDR_005": [
-      "KEDR_004",
-      "KEDR_006"
-    ],
-    "KEDR_006": [
-      "KEDR_005"
-    ]
-  },
-  "embed_reverse": {
-    "KEDR_002": [
-      "KEDR_001",
-      "KEDR_003"
-    ],
-    "KEDR_003": [
-      "KEDR_001",
-      "KEDR_002",
-      "KEDR_004"
-    ],
-    "KEDR_001": [
-      "KEDR_002",
-      "KEDR_003"
-    ],
-    "KEDR_005": [
-      "KEDR_004",
-      "KEDR_006"
-    ],
-    "KEDR_004": [
-      "KEDR_005"
-    ],
-    "KEDR_006": [
-      "KEDR_005"
-    ]
-  },
-  "code_index": {}
+  }
 }
