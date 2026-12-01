@@ -8,6 +8,15 @@
 
 ---
 
+## v0.2.7 — 2026-12-01
+
+### tag_force_push_republishes
+- Что:   пришёл fail-email «publish to PyPI failed», хотя 0.2.7 уже на PyPI
+- Почему: тег `v0.2.7` был запушен дважды — первый push опубликовал релиз, force-update тега после rebase запустил второй publish, который упал на дубликате версии
+- Урок:  пересоздавать/двигать тег (`git tag -f` + `push --force`) только ДО первого push тега; после успешного publish тег не трогать
+
+---
+
 ## v0.2.6 — 2026-11-30
 
 ### gotcha_only_leaks_non_gotcha
