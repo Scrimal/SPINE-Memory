@@ -6,6 +6,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.7] - 2026-12-01
+
+### Added
+
+- `_build_index` walks `nodes/` recursively (nested folders work) and writes a
+  shared `cache.json` contract (`cache_version: 1`, per-file
+  `[mtime_ns, size, sha256[:12]]`); a second run with unchanged inputs skips
+  the rebuild (`reverse_index.json: unchanged (N files, cache hit)`).
+
 ## [0.2.6] - 2026-11-30
 
 ### Fixed

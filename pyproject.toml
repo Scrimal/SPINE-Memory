@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "spine-memory"
-version = "0.2.6"
+version = "0.2.7"
 description = "Hierarchical Markdown/YAML graph memory for long-horizon AI agents — git-native, zero-token CI guardrails, no vector DB."
 readme = "README.md"
 requires-python = ">=3.10"

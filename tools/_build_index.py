@@ -12,6 +12,7 @@ Usage:
   python tools/_build_index.py
 """
 
+import hashlib
 import json
 import os
 import re
@@ -41,8 +42,11 @@ def read_node(path):
 
 
 def _code_ref_path(ref):
-    """Extract the file path from a code_ref like 'src/a.py::fn@commit'."""
-    return ref.split('::')[0].split('@')[0].strip()
+    """Extract the file path from a code_ref like 'src/a.py::fn@commit'.
+
+    maxsplit=1 keeps C++ methods intact: 'file.cpp::Class::method' -> 'file.cpp'.
+    """
+    return ref.split('::', 1)[0].split('@', 1)[0].strip()
 
 
 def invert(forward):
@@ -55,13 +59,70 @@ def invert(forward):
     return rev
 
 
+# ---------------------------------------------------------------------------
+# cache.json — shared incremental-index contract (cache_version=1).
+# Copy of the same block in memory-janitor (do not import):
+#   {"cache_version": 1, "files": {relpath: [mtime_ns, size, "sha256[:12]"]}}
+# ---------------------------------------------------------------------------
+
+CACHE_VERSION = 1
+
+
+def _fingerprint(fpath):
+    st = os.stat(fpath)
+    with open(fpath, "rb") as f:
+        data = f.read()
+    return [st.st_mtime_ns, st.st_size, hashlib.sha256(data).hexdigest()[:12]]
+
+
+def _load_cache(path):
+    if not os.path.exists(path):
+        return {"cache_version": CACHE_VERSION, "files": {}}
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        return {"cache_version": CACHE_VERSION, "files": {}}
+    if d.get("cache_version") != CACHE_VERSION:
+        return {"cache_version": CACHE_VERSION, "files": {}}
+    return d
+
+
+def _save_cache(cache, path):
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        json.dump(cache, f, ensure_ascii=False, indent=2)
+
+
+def _iter_md_files(folder, skip=(".git", "archive", "__pycache__")):
+    for root, dirs, files in os.walk(folder):
+        dirs[:] = [d for d in dirs if d not in skip]
+        for fn in sorted(files):
+            if fn.endswith(".md"):
+                yield os.path.join(root, fn)
+
+
 def main():
+    cache_path = os.path.join(_node_io.find_spine_root(), "cache.json")
+    cache = _load_cache(cache_path)
+    files = {}
+    if os.path.isdir(NODES_DIR):
+        for path in _iter_md_files(NODES_DIR):
+            rel = os.path.relpath(path, NODES_DIR).replace("\\", "/")
+            try:
+                files[rel] = _fingerprint(path)
+            except OSError:
+                continue
+
+    # Fast path: inputs unchanged and the index already exists -> no rebuild.
+    if cache.get("files") == files and os.path.exists(REVERSE_INDEX):
+        print("reverse_index.json: unchanged (%d files, cache hit)" % len(files))
+        return
+
     forward, embed_forward, anchor_nodes, code_index = {}, {}, {}, {}
     if os.path.isdir(NODES_DIR):
-        for fn in sorted(os.listdir(NODES_DIR)):
-            if not fn.endswith('.md'):
-                continue
-            nid, sem, embed, anchors, code_refs = read_node(os.path.join(NODES_DIR, fn))
+        for path in _iter_md_files(NODES_DIR):
+            nid, sem, embed, anchors, code_refs = read_node(path)
             forward[nid] = sem
             embed_forward[nid] = embed
             for a in anchors:
@@ -96,6 +157,9 @@ def main():
         canon[a] = sorted(set(canon[a]))
     with open(ANCHOR_DUMP, 'w', encoding='utf-8', newline='\n') as f:
         json.dump(canon, f, ensure_ascii=False, indent=2)
+
+    cache["files"] = files
+    _save_cache(cache, cache_path)
 
     print('reverse_index.json: semantic %d nodes / embed %d nodes' % (
         len(forward), len(embed_forward)))

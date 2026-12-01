@@ -15,6 +15,10 @@ audit_report.txt
 __pycache__/
 *.pyc
 thoughts/
+cache.json
+.guard_state.json
+*.tmp
+whltest/
 
 # Упаковка / установка
 *.egg-info/
