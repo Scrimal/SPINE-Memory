@@ -303,7 +303,7 @@ Full specification: `methodology/SPINE_METHODOLOGY_EN.md` (RU: `methodology/SPIN
 ## Ecosystem: agent cartridges on Agensi.io
 
 SPINE-Memory is the free, git-native core. Companion **agent cartridges** are
-distributed on **Agensi.io**:
+distributed on [**Agensi.io**](https://www.agensi.io/creators/scrimal):
 
 | Cartridge | What it adds |
 |-----------|--------------|
