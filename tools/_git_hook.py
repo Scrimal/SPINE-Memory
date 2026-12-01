@@ -27,17 +27,39 @@ except ImportError:
 BASE = os.path.dirname(os.path.abspath(__file__))
 ROOT = find_spine_root()
 
+# Secret scrubber (copy of the block in gotcha_guard / memory-janitor).
+SECRET_PATTERNS = [
+    re.compile(r'\bsk-[A-Za-z0-9]{16,}\b'),
+    re.compile(r'\bghp_[A-Za-z0-9]{20,}\b'),
+    re.compile(r'\bgithub_pat_[A-Za-z0-9_]{20,}\b'),
+    re.compile(r'Bearer\s+[A-Za-z0-9\-._~+/]+=*'),
+    re.compile(r'POSTGRES_URL\s*[:=]\s*\S+'),
+    re.compile(r'(?i)\b(password|passwd|pwd|secret|api_key|token)\s*[:=]\s*\S+\b'),
+]
+REDACTED = '[REDACTED_SECRET]'
+
+
+def scrub_secrets(text):
+    if not text:
+        return text
+    for rx in SECRET_PATTERNS:
+        text = rx.sub(REDACTED, text)
+    return text
+
+
 KIND_DOMAIN = {
     'adr': 'Архитектура',
     'postmortem': 'Инциденты',
     'contract': 'Контракты',
     'gotcha': 'Грабли',
+    'dead_end': 'Тупики',
 }
 KIND_PREFIX = {
     'adr': 'ADR',
     'postmortem': 'PM',
     'contract': 'CTR',
     'gotcha': 'GOTCHA',
+    'dead_end': 'DEAD_END',
 }
 
 
@@ -74,7 +96,7 @@ def render(args):
         anchors.append(slugify(os.path.basename(args.repo.rstrip('/\\'))))
     # Guarantee >=3 two-token anchors so the scaffold passes _check_anchors
     # and critic out of the box.
-    for d in ('code_memory', 'spine_node', 'project_croft'):
+    for d in ('code_memory', 'spine_node', 'repo_memory'):
         if len(anchors) >= 3:
             break
         if d not in anchors:
@@ -136,7 +158,7 @@ def main():
     p = argparse.ArgumentParser(
         description='Scaffold a CODE_MEMORY node from a merged PR.')
     p.add_argument('--kind', required=True,
-                   choices=['adr', 'postmortem', 'contract', 'gotcha'])
+                   choices=['adr', 'postmortem', 'contract', 'gotcha', 'dead_end'])
     p.add_argument('--title', required=True)
     p.add_argument('--body', default=None, help='PR body text')
     p.add_argument('--body-file', default=None, help='read PR body from file')
@@ -153,6 +175,13 @@ def main():
     if args.body_file:
         with open(args.body_file, 'r', encoding='utf-8') as f:
             args.body = f.read().strip()
+
+    # Scrub secrets BEFORE anything touches disk.
+    args.title = scrub_secrets(args.title)
+    if args.body:
+        args.body = scrub_secrets(args.body)
+    if args.files:
+        args.files = [scrub_secrets(f) for f in args.files]
 
     node_id, text = render(args)
 

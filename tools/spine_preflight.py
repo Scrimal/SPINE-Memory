@@ -19,9 +19,9 @@ import subprocess
 import sys
 
 try:
-    from spine_memory._node_io import read_node, find_spine_root, paths_match
+    from spine_memory._node_io import read_node, find_spine_root, paths_match, iter_md_files
 except ImportError:
-    from _node_io import read_node, find_spine_root, paths_match
+    from _node_io import read_node, find_spine_root, paths_match, iter_md_files
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 ROOT = find_spine_root()
@@ -33,15 +33,15 @@ def load_code_index(path):
     return data.get('code_index', {})
 
 
-def load_node_impulses(nodes_dir, gotcha_only=False):
+def load_node_impulses(nodes_dir, gotcha_only=False, no_gotcha=False):
     idx = {}
     if not os.path.isdir(nodes_dir):
         return idx
-    for fn in sorted(os.listdir(nodes_dir)):
-        if not fn.endswith('.md'):
-            continue
-        d = read_node(os.path.join(nodes_dir, fn))
+    for path in iter_md_files(nodes_dir):
+        d = read_node(path)
         if not d:
+            continue
+        if no_gotcha and d['kind'] in ('gotcha', 'dead_end'):
             continue
         if gotcha_only and (d['kind'] != 'gotcha' or d['status'] != 'active'):
             continue
@@ -76,13 +76,26 @@ def main():
     p = argparse.ArgumentParser(description='SPINE preflight: memory for changed files')
     p.add_argument('--repo', default=None, help='git repo to diff')
     p.add_argument('--files', nargs='*', default=None, help='explicit file list')
-    p.add_argument('--index', default=os.path.join(ROOT, 'reverse_index.json'))
-    p.add_argument('--nodes', default=os.path.join(ROOT, 'nodes'))
+    p.add_argument('--index', default=None,
+                   help='reverse_index.json (default: <repo>/.spine or root)')
+    p.add_argument('--nodes', default=None,
+                   help='nodes dir (default: <repo>/.spine/nodes or root)')
     p.add_argument('--gotcha-only', action='store_true',
                    help='only report active gotcha nodes (kind: gotcha, status: active)')
+    p.add_argument('--no-gotcha', action='store_true',
+                   help='exclude gotcha/dead_end nodes (when paired with gotcha_guard)')
     p.add_argument('--quiet', action='store_true',
                    help='one line per hit; stay silent when nothing matches (for write-hooks)')
     args = p.parse_args()
+
+    # Resolve index/nodes: prefer <repo>/.spine when --repo is given.
+    if args.repo:
+        repo_spine = os.path.join(args.repo, '.spine')
+        if os.path.isdir(repo_spine):
+            args.index = args.index or os.path.join(repo_spine, 'reverse_index.json')
+            args.nodes = args.nodes or os.path.join(repo_spine, 'nodes')
+    args.index = args.index or os.path.join(ROOT, 'reverse_index.json')
+    args.nodes = args.nodes or os.path.join(ROOT, 'nodes')
 
     files = list(args.files) if args.files else []
     if args.repo:
@@ -103,12 +116,14 @@ def main():
 
     code_index = load_code_index(args.index)
     matched = match_files(code_index, files)
-    impulses = load_node_impulses(args.nodes, gotcha_only=args.gotcha_only)
+    impulses = load_node_impulses(args.nodes, gotcha_only=args.gotcha_only,
+                                  no_gotcha=args.no_gotcha)
 
-    # In --gotcha-only the impulse map only holds active gotchas; a matched
-    # ADR/post-mortem would print a bare '—' and break the --quiet write-hook.
+    # In --gotcha-only the impulse map only holds active gotchas; in --no-gotcha
+    # it holds everything EXCEPT gotcha/dead_end. Either way, a matched node
+    # outside the map would print a bare '—' and break the --quiet write-hook.
     # Drop matched ids that have no impulse so the mode stays truly silent.
-    if args.gotcha_only:
+    if args.gotcha_only or args.no_gotcha:
         matched = filter_gotcha(matched, impulses)
 
     if not matched:

@@ -56,6 +56,7 @@ def read_node(path, raw_folder):
         'hub': d['hub'] or '',
         'content': content,
         'issues': [],
+        'warnings': [],
         'anchors': d['search_anchors'],
         'vectors': len(d['vectors']),
         'sem_links': len(d['semantic_links']),
@@ -85,8 +86,11 @@ def read_node(path, raw_folder):
     sum_sent = _node_io.sentence_counter(d['summary'])
     sum_lines = count_lines(d['summary'])
     result['summary'] = sum_sent
-    if sum_sent > 5:
+    # Aligned with the critic: >7 is a hard FAIL; 6-7 is tolerated (WARN).
+    if sum_sent > 7:
         result['issues'].append('SUMMARY:%d' % sum_sent)
+    elif sum_sent > 5:
+        result['warnings'].append('SUMMARY:%d' % sum_sent)
 
     cln_lines = count_lines(d['cleaned_data'])
     result['cleaned'] = cln_lines
@@ -152,13 +156,18 @@ def main():
 
     nodes = []
     all_anchors = defaultdict(list)
-    for f in sorted(os.listdir(args.nodes)):
-        if not f.endswith('.md'):
-            continue
-        data = read_node(os.path.join(args.nodes, f), args.raw)
+    seen_ids = {}
+    for path in _node_io.iter_md_files(args.nodes):
+        data = read_node(path, args.raw)
+        nid = data['id']
+        if nid in seen_ids:
+            print('WARN: duplicate id "%s": %s vs %s'
+                  % (nid, seen_ids[nid], path), file=sys.stderr)
+        else:
+            seen_ids[nid] = path
         nodes.append(data)
         for a in data.get('anchors', []):
-            all_anchors[a].append(data['id'])
+            all_anchors[a].append(nid)
 
     total = len(nodes)
     clean = sum(1 for d in nodes if not d['issues'])
@@ -193,11 +202,12 @@ def main():
     lines.append('=' * 60)
 
     for d in nodes:
-        tag = 'OK' if not d['issues'] else 'ISS'
+        tag = 'ISS' if d['issues'] else ('WARN' if d.get('warnings') else 'OK')
         extra = ' i:%d s:%d c:%d src:%d s%%:%d a:%d' % (
             d.get('impulse', 0), d.get('summary', 0), d.get('cleaned', 0),
             d.get('source', 0), d.get('src_pct', 0), d.get('shared_anchors', 0))
-        flags = ', '.join(d['issues'][:5]) if d['issues'] else '-'
+        flags = (', '.join(d['issues'][:5]) if d['issues']
+                 else (', '.join(d.get('warnings', [])[:3]) or '-'))
         lines.append('%-4s | %-14s | %-4s | %s%s' % (
             d['id'], d['domain'], tag, flags[:60], extra))
 

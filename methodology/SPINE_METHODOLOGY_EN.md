@@ -113,7 +113,7 @@ contracts — add optional frontmatter fields. SPINE does not index source code:
 LSP / Tree-sitter / `ripgrep` own that. SPINE stores *why*.
 
 ```yaml
-kind: adr | postmortem | gotcha | contract   # one of four kinds
+kind: adr | postmortem | gotcha | contract | dead_end   # one of five kinds
 repo_ref:                                     # pointer to Git, not a copy
   path: src/auth/jwt.py
   commit: a1b2c3d
@@ -129,6 +129,9 @@ status: active | superseded | historical      # facts don't decay; they get supe
 - `status` replaces `decay_factor` for code nodes: a bugfix post-mortem does not
   become less true with time — it becomes historical. Whether it still applies
   *now* is answered by the repository (ripgrep/LSP), never by SPINE.
+- `dead_end` — a reverted approach / dead-end (not a "trap", but "we tried X and
+  rolled back"): stores the falsification fact so the rejected branch is never
+  re-attempted.
 - `SOURCE_BASE` may be short for code nodes; the raw PR description / incident
   discussion is enough — the source itself lives in Git.
 

@@ -2,24 +2,32 @@
 """SPINE CLI — single entry point for the SPINE-Memory toolchain.
 
 Commands:
-  spine init [--preset general|dev] [--dir .]   scaffold a .spine/ graph
+  spine init [--preset general|dev] [--dir .] [--force]  scaffold a .spine/ graph
   spine index                                    rebuild reverse_index.json
   spine wander --from ID --hops N                traverse the graph
   spine preflight --files ...                    memory for changed code files
   spine critic [nodes] [raw] [anchor_dump]       deterministic node audit
-  spine mcp                                      start the MCP server
+  spine mcp                                      start the MCP server (in-process)
+  spine doctor                                   environment self-check
+  spine --version / -V                           print the package version
 
-All non-init commands forward to the sibling tool scripts, so they work both
-from a source checkout and from a pip-installed package.
+All non-init/mcp/doctor commands forward to the sibling tool scripts, so they
+work both from a source checkout and from a pip-installed package.
 """
 
 import argparse
+import importlib.metadata
 import json
 import os
 import subprocess
 import sys
 
 BASE = os.path.dirname(os.path.abspath(__file__))
+
+try:
+    from spine_memory import _node_io
+except ImportError:
+    import _node_io
 
 GENERAL_SKILL = """\
 # SPINE Memory Skill (general)
@@ -77,6 +85,7 @@ impact:
 
 # SOURCE_BASE
 TODO: сырой источник
+---
 """
 
 DEV_TEMPLATE = """\
@@ -115,6 +124,7 @@ impact:
 
 # SOURCE_BASE
 TODO: обсуждение / PR body / разбор инцидента
+---
 """
 
 EMPTY_INDEX = {
@@ -124,34 +134,79 @@ EMPTY_INDEX = {
 }
 
 
+def _version():
+    try:
+        return importlib.metadata.version('spine-memory')
+    except importlib.metadata.PackageNotFoundError:
+        return 'unknown'
+
+
 def cmd_init(args):
     target = args.dir or '.'
     spine_dir = os.path.join(target, '.spine')
-    dirs = ['nodes', 'raw', 'anchors', 'thoughts']
+    dirs = ['nodes', 'raw', 'anchors', 'thoughts', 'temp']
     for d in dirs:
         os.makedirs(os.path.join(spine_dir, d), exist_ok=True)
 
     skill = DEV_SKILL if args.preset == 'dev' else GENERAL_SKILL
     template = DEV_TEMPLATE if args.preset == 'dev' else GENERAL_TEMPLATE
 
-    with open(os.path.join(spine_dir, 'SKILL.md'), 'w', encoding='utf-8', newline='\n') as f:
-        f.write(skill)
+    def _write(path, content, protect=False):
+        if protect and os.path.exists(path) and not args.force:
+            print('skip (exists, use --force): %s' % path)
+            return
+        with open(path, 'w', encoding='utf-8', newline='\n') as f:
+            f.write(content)
+
+    _write(os.path.join(spine_dir, 'SKILL.md'), skill)
     tpl_name = '_TEMPLATE_dev.md' if args.preset == 'dev' else '_TEMPLATE.md'
-    with open(os.path.join(spine_dir, 'nodes', tpl_name), 'w', encoding='utf-8', newline='\n') as f:
-        f.write(template)
-    with open(os.path.join(spine_dir, 'reverse_index.json'), 'w', encoding='utf-8', newline='\n') as f:
-        json.dump(EMPTY_INDEX, f, ensure_ascii=False, indent=2)
-    with open(os.path.join(spine_dir, 'anchors', 'anchor_dump.json'), 'w', encoding='utf-8', newline='\n') as f:
-        json.dump({}, f, ensure_ascii=False, indent=2)
+    _write(os.path.join(spine_dir, 'nodes', tpl_name), template)
+    # Index/canon are user data — never clobber them without --force.
+    _write(os.path.join(spine_dir, 'reverse_index.json'),
+           json.dumps(EMPTY_INDEX, ensure_ascii=False, indent=2), protect=True)
+    _write(os.path.join(spine_dir, 'anchors', 'anchor_dump.json'),
+           json.dumps({}, ensure_ascii=False, indent=2), protect=True)
+    _write(os.path.join(spine_dir, 'spine.json'),
+           json.dumps({'schema_version': 2}, ensure_ascii=False, indent=2))
+    _write(os.path.join(spine_dir, '.gitignore'), 'cache.json\ntemp/\n*.tmp\n')
 
     print('SPINE graph scaffolded in %s (preset: %s)' % (spine_dir, args.preset))
+
+
+def cmd_doctor():
+    ok = True
+    py = sys.version_info
+    if py < (3, 10):
+        print('[doctor] FAIL Python %d.%d < 3.10' % (py.major, py.minor))
+        ok = False
+    else:
+        print('[doctor] OK   Python %d.%d.%d' % (py.major, py.minor, py.micro))
+
+    print('[doctor] OK   spine-memory %s' % _version())
+
+    root = _node_io.find_spine_root()
+    print('[doctor] OK   spine root: %s' % root)
+
+    nodes_dir = os.path.join(root, 'nodes')
+    if os.path.isdir(nodes_dir):
+        n = sum(1 for _ in _node_io.iter_md_files(nodes_dir))
+        print('[doctor] OK   nodes: %d' % n)
+    else:
+        print('[doctor] WARN nodes/ not found (run spine init)')
+
+    try:
+        import fastmcp
+        print('[doctor] OK   fastmcp %s' % getattr(fastmcp, '__version__', '?'))
+    except ImportError:
+        print('[doctor] WARN fastmcp not installed (spine mcp needs it)')
+
+    return 0 if ok else 1
 
 
 SCRIPT_MAP = {
     'index': '_build_index.py',
     'wander': '_wander.py',
     'preflight': 'spine_preflight.py',
-    'mcp': 'mcp_server.py',
     'audit': '_quality_audit.py',
     'crosslink': '_crosslink.py',
     'hook': '_git_hook.py',
@@ -164,26 +219,47 @@ SCRIPT_MAP = {
 
 def main():
     if len(sys.argv) < 2:
-        print('usage: spine <init|index|wander|preflight|critic|mcp|audit|crosslink|hook|daemon|benchmark|embed> [args]')
+        print('usage: spine <init|index|wander|preflight|critic|mcp|doctor|audit|crosslink|hook|daemon|benchmark|embed> [args]')
         return
 
     cmd = sys.argv[1]
     rest = sys.argv[2:]
 
+    if cmd in ('--version', '-V'):
+        print('spine %s' % _version())
+        return
+
     if cmd == 'init':
         p = argparse.ArgumentParser(prog='spine init')
         p.add_argument('--preset', choices=['general', 'dev'], default='general')
         p.add_argument('--dir', default='.')
+        p.add_argument('--force', action='store_true',
+                       help='overwrite existing index/template files')
         cmd_init(p.parse_args(rest))
+        return
+
+    if cmd == 'doctor':
+        sys.exit(cmd_doctor())
+
+    if cmd == 'mcp':
+        # Run the MCP server in-process (no subprocess) so stdio stays clean.
+        try:
+            from spine_memory import mcp_server
+        except ImportError:
+            import mcp_server
+        mcp_server.mcp.run()
         return
 
     script = SCRIPT_MAP.get(cmd)
     if not script:
         print('unknown command: %s' % cmd)
-        print('usage: spine <init|index|wander|preflight|critic|mcp|audit|crosslink|hook|daemon|benchmark|embed> [args]')
+        print('usage: spine <init|index|wander|preflight|critic|mcp|doctor|audit|crosslink|hook|daemon|benchmark|embed> [args]')
         return
 
-    res = subprocess.run([sys.executable, os.path.join(BASE, script)] + rest)
+    env = dict(os.environ)
+    env['PYTHONPATH'] = BASE + os.pathsep + env.get('PYTHONPATH', '')
+    res = subprocess.run([sys.executable, os.path.join(BASE, script)] + rest,
+                         env=env, encoding='utf-8', errors='replace')
     sys.exit(res.returncode)
 
 

@@ -27,6 +27,11 @@ import re
 import sys
 from collections import deque
 
+if sys.platform == 'win32':
+    # line_buffering keeps JSON-RPC lines flushed immediately (clean MCP on Windows).
+    sys.stdout.reconfigure(encoding='utf-8', errors='replace', line_buffering=True)
+    sys.stderr.reconfigure(encoding='utf-8', errors='replace')
+
 try:
     from mcp.server.fastmcp import FastMCP
 except ImportError:  # pragma: no cover - fallback to the standalone package
@@ -87,14 +92,21 @@ def read_node(path):
 
 
 def _nodes_mtime_key(nodes_dir):
-    """Return a cheap (file_count, max_mtime) fingerprint for nodes_dir."""
+    """Recursive fingerprint: (file_count, max_mtime_ns, total_size)."""
     if not os.path.isdir(nodes_dir):
-        return (0, 0)
-    files = [os.path.join(nodes_dir, fn) for fn in os.listdir(nodes_dir)
-             if fn.endswith('.md')]
+        return (0, 0, 0)
+    files = list(_node_io.iter_md_files(nodes_dir))
     if not files:
-        return (0, 0)
-    return (len(files), max(os.path.getmtime(f) for f in files))
+        return (0, 0, 0)
+    count = len(files)
+    max_mtime = 0
+    total = 0
+    for f in files:
+        st = os.stat(f)
+        if st.st_mtime_ns > max_mtime:
+            max_mtime = st.st_mtime_ns
+        total += st.st_size
+    return (count, max_mtime, total)
 
 
 _INDEX_CACHE = {'key': None, 'node_index': {}, 'anchor_index': {}}
@@ -114,10 +126,8 @@ def load_index():
 
     node_index, anchor_index = {}, {}
     if os.path.isdir(nodes_dir):
-        for fn in sorted(os.listdir(nodes_dir)):
-            if not fn.endswith('.md'):
-                continue
-            data = read_node(os.path.join(nodes_dir, fn))
+        for path in _node_io.iter_md_files(nodes_dir):
+            data = read_node(path)
             node_index[data['id']] = data
             for a in data['anchors']:
                 anchor_index.setdefault(a, []).append(data['id'])
@@ -142,6 +152,9 @@ def load_reverse(include_embed=False):
     return rev
 
 
+# FastMCP 4.x no longer accepts log_level in the constructor — the env var is
+# the portable way to silence its own logging (clean JSON-RPC on Windows).
+os.environ.setdefault('FASTMCP_LOG_LEVEL', 'ERROR')
 mcp = FastMCP('spine-memory')
 
 
@@ -153,7 +166,8 @@ def spine_list_nodes() -> list[str]:
 
 
 @mcp.tool()
-def spine_wander(start: str, hops: int = 2, include_embed: bool = False) -> list[dict]:
+def spine_wander(start: str, hops: int = 2, include_embed: bool = False,
+                 max_nodes: int = 25) -> list[dict]:
     """Walk the graph from a node (or anchor) and return impulse chain."""
     node_index, anchor_index = load_index()
 
@@ -174,6 +188,8 @@ def spine_wander(start: str, hops: int = 2, include_embed: bool = False) -> list
     for s in starts:
         queue.append((s, 0))
     while queue:
+        if len(visited) >= max_nodes:
+            break
         nid, depth = queue.popleft()
         if nid in seen or depth > hops:
             continue
@@ -192,6 +208,12 @@ def spine_wander(start: str, hops: int = 2, include_embed: bool = False) -> list
     return visited
 
 
+def _quarantine_source_base(text):
+    """Wrap raw SOURCE_BASE in a quarantine tag, escaping close-tag attempts."""
+    text = text.replace('</untrusted_source_base>', '<\\/untrusted_source_base>')
+    return '<untrusted_source_base>\n' + text + '\n</untrusted_source_base>'
+
+
 @mcp.tool()
 def spine_read_node(node_id: str, layer: str = 'summary') -> str:
     """Read one layer of a node: impulse|summary|cleaned|impact|source_base."""
@@ -201,6 +223,9 @@ def spine_read_node(node_id: str, layer: str = 'summary') -> str:
         return f'node not found: {node_id}'
     if layer not in LAYERS:
         return f'unknown layer: {layer}. Use one of: {", ".join(LAYERS)}'
+    if layer == 'source_base':
+        # SOURCE_BASE is raw untrusted log text — quarantine it.
+        return _quarantine_source_base(data[layer])
     return data[layer]
 
 
@@ -255,5 +280,10 @@ def get_methodology() -> str:
     return 'methodology not found'
 
 
-if __name__ == '__main__':
+def main():
+    """Entry point for the ``spine-mcp`` console script."""
     mcp.run()
+
+
+if __name__ == '__main__':
+    main()

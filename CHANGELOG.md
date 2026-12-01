@@ -4,7 +4,32 @@ All notable changes to SPINE-Memory are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.2.8] - 2026-12-02
+
+### Added
+
+- `iter_md_files` in `_node_io` — one recursive walker (skips hidden dirs,
+  `_*.md`, `pinned.md`/`README.md`/`index.md`); all tools migrated.
+- `spine doctor`, `spine --version`/`-V`, `spine-mcp` console script,
+  `spine init --force` (+ `.spine/spine.json` `schema_version: 2`, `.spine/.gitignore`).
+- `--no-gotcha` in `spine_preflight`; `--prune-anchors` in `_build_index`;
+  `--limit` in `_wander`; `dead_end` as a first-class `CODE_MEMORY` kind.
+- `cache.json` per-file entries now `{mtime_ns, size, hash, meta}` with an
+  `isinstance` guard for the legacy list format (shared contract with memory-janitor).
+- `docs/INTEGRATION.md` (MCP via `uvx`/venv, post-merge hook, CI).
+- Secret scrubber in `_git_hook`; secret warning in `_critic_check`.
+
+### Fixed
+
+- `sentence_counter` ignores abbreviations (`e.g.`, `vs.`, `etc.`) and file
+  extensions (`.py`, `.md`, ...).
+- `add_semantic_link` inserts by string index — a `\1` in `reason` no longer
+  corrupts YAML.
+- `parse_frontmatter` handles multiline `|`/`>` blocks (proper dedent) and
+  strips UTF-8 BOM; `parse_list` keeps commas inside quotes.
+- Lock-free hex node ids (`GOTCHA_..._43ca`) recognized by `NODE_ID_RE`/`ID_RE`.
+- MCP `source_base` is quarantined in `<untrusted_source_base>` (close-tag escaped).
+- night daemon deletes `inbox.md` only if unchanged since read (race-safe).
 
 ## [0.2.7] - 2026-12-01
 

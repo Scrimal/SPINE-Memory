@@ -19,6 +19,7 @@ Contract
 
 import os
 import re
+import sys
 from datetime import datetime
 
 # The first ``---`` opens the frontmatter; the closing one must be a ``---``
@@ -32,6 +33,8 @@ def split_frontmatter(content):
     frontmatter_text has no surrounding newlines; body keeps any blank lines
     that follow the closing ``---`` so the file can be reassembled exactly.
     """
+    # UTF-8 BOM on Windows: a leading U+FEFF breaks the '---' detection.
+    content = content.lstrip('\ufeff')
     if not content.startswith('---'):
         return None, content
     lines = content.split('\n')
@@ -75,6 +78,29 @@ def find_spine_root():
     return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
+_SERVICE_FILES = {'pinned.md', 'pinned.compact.md', 'README.md', 'index.md'}
+
+
+def iter_md_files(folder, skip=('.git', 'archive', '__pycache__')):
+    """Yield ``.md`` node paths under ``folder``, recursively.
+
+    Skips VCS/archive/cache dirs and hidden dirs (``.*``), plus ``_*.md``
+    scaffolds and service files (``pinned.md``, ``README.md``, ``index.md``).
+    ``followlinks=False`` and a no-op ``onerror`` swallow broken symlinks /
+    permission errors so one unreadable folder never kills an index build.
+    """
+    for root, dirs, files in os.walk(folder, followlinks=False,
+                                     onerror=lambda e: None):
+        dirs[:] = [d for d in dirs
+                   if d not in skip and not d.startswith('.')]
+        for fn in sorted(files):
+            if not fn.endswith('.md'):
+                continue
+            if fn.startswith('_') or fn in _SERVICE_FILES:
+                continue
+            yield os.path.join(root, fn)
+
+
 def _unquote(s):
     s = s.strip()
     if len(s) >= 2 and s[0] == s[-1] and s[0] in ('"', "'"):
@@ -98,18 +124,26 @@ def _strip_comment(s):
 
 
 _SENTENCE_END_RE = re.compile(r'[.!?](?=\s+[A-ZА-ЯЁ0-9]|\s*$)')
+# Abbreviations whose trailing dot must never count as a sentence boundary:
+#   "Use e.g. This" / "A vs. B" / "etc. Next".
+_ABBREV_DOT_RE = re.compile(r'\b(e\.g|i\.e|vs|etc)\.', re.IGNORECASE)
+# File extensions appearing mid-sentence: "run tests.py Now".
+_EXT_DOT_RE = re.compile(r'\.(py|md|json|yml|yaml)(?=\s|[.!?]|$)', re.IGNORECASE)
 
 
 def sentence_counter(text):
     """Count sentences in ``text``.
 
     Terminators are ``. ! ?`` followed by whitespace + uppercase/digit (or end
-    of text). Dots BETWEEN digits (``142.8``, ``v0.2.1``) are masked first so
-    they never count as terminators.
+    of text). Dots that are NOT terminators are masked first: dots BETWEEN
+    digits (``142.8``, ``v0.2.1``), abbreviation dots (``e.g.``, ``i.e.``,
+    ``vs.``, ``etc.``) and file-extension dots (``tests.py``).
     """
     if not text:
         return 0
     masked = re.sub(r'(?<=\d)\.(?=\d)', '', text)
+    masked = _ABBREV_DOT_RE.sub(r'\1', masked)
+    masked = _EXT_DOT_RE.sub(r'\1', masked)
     return len(_SENTENCE_END_RE.findall(masked))
 
 
@@ -126,6 +160,26 @@ def paths_match(fp, ref):
     return a == b or a.endswith('/' + b) or b.endswith('/' + a)
 
 
+def _split_inline(inner):
+    """Split ``a, "b, c", d`` on top-level commas (commas inside quotes kept)."""
+    parts, buf, quote = [], [], None
+    for ch in inner:
+        if ch in ('"', "'"):
+            if quote is None:
+                quote = ch
+            elif quote == ch:
+                quote = None
+        if ch == ',' and quote is None:
+            parts.append(''.join(buf).strip())
+            buf = []
+        else:
+            buf.append(ch)
+    tail = ''.join(buf).strip()
+    if tail:
+        parts.append(tail)
+    return parts
+
+
 def parse_list(value):
     """Parse a list given as inline ``[a, b]`` or block ``- a\\n- b`` text."""
     if isinstance(value, list):
@@ -135,7 +189,7 @@ def parse_list(value):
     text = value.strip()
     if text.startswith('['):
         inner = text[1:-1]
-        return [_unquote(x) for x in inner.split(',') if x.strip()]
+        return [_unquote(x) for x in _split_inline(inner) if x.strip()]
     # block list (lines like "- item" with optional # comment)
     out = []
     for line in text.split('\n'):
@@ -184,10 +238,9 @@ def parse_frontmatter(fm_text):
             continue
 
         # Block value: collect following lines more indented than the key.
-        # Also treat 'key: # comment' (bare comment after the colon) as a
-        # block-style key, so 'semantic_links: # links\n  - item' keeps its
-        # list instead of being misread as an empty scalar.
-        if rest == '' or rest.startswith('#'):
+        # Covers 'key:' (empty), 'key: # comment' (bare comment), and YAML
+        # literal/folded scalars 'key: |' / 'key: >' (multi-line text).
+        if rest in ('', '|', '>') or rest.startswith('#'):
             base_indent = _indent(line)
             block = []
             j = i + 1
@@ -203,7 +256,20 @@ def parse_frontmatter(fm_text):
                     continue
                 break
             block_text = '\n'.join(block)
-            if any(_LIST_ITEM_RE.match(b) for b in block if b.strip()):
+            if rest in ('|', '>'):
+                # Literal/folded scalar: keep as one multi-line value, dedenting
+                # the block's common indent (YAML-style) — a bare .strip() would
+                # leave the 2nd+ lines indented.
+                content_lines = [b for b in block if b.strip()]
+                if content_lines:
+                    min_indent = min(_indent(b) for b in content_lines)
+                    data[key] = '\n'.join(
+                        (b[min_indent:] if len(b) >= min_indent else b)
+                        for b in block
+                    ).strip()
+                else:
+                    data[key] = ''
+            elif any(_LIST_ITEM_RE.match(b) for b in block if b.strip()):
                 data[key] = parse_list(block_text)
             else:
                 data[key] = _parse_block_map(block_text)
@@ -214,6 +280,16 @@ def parse_frontmatter(fm_text):
         data[key] = _unquote(_strip_comment(rest))
         i += 1
 
+    # Optional schema_version gate: default 2; a higher version comes from a
+    # newer core and must be reported on stderr (stdout is machine-readable
+    # in tools like ``_critic_check --json``).
+    try:
+        sv = int(str(data.get('schema_version', 2)))
+    except (TypeError, ValueError):
+        sv = 2
+    if sv > 2:
+        print('WARN: node schema_version=%d > 2 (upgrade spine-memory)'
+              % sv, file=sys.stderr)
     return data
 
 
@@ -404,14 +480,15 @@ def add_semantic_link(path, target, reason):
     if 'semantic_links:' in fm_text:
         # Clear an empty inline list before inserting.
         fm_new = re.sub(r'semantic_links:\s*\[\]', 'semantic_links:', fm_text, count=1)
-        # Append AFTER the whole 'semantic_links:' line (including any trailing
-        # '# comment'), never mid-line. A plain .replace('semantic_links:', ...)
-        # would leave a stray ' # comment' glued to the new item (or corrupt an
-        # inline '[...]' list). re.sub over the full line keeps it intact.
-        fm_new = re.sub(
-            r'^(semantic_links:.*)$',
-            r'\1\n  - "%s"' % new_link,
-            fm_new, count=1, flags=re.MULTILINE)
+        # Insert AFTER the whole 'semantic_links:' line by string index, not via
+        # a re.sub replacement template. A '\1' inside ``reason`` used to be
+        # interpreted as a YAML backreference and corrupted the link.
+        m = re.search(r'^semantic_links:.*$', fm_new, flags=re.MULTILINE)
+        if m:
+            end = m.end()
+            fm_new = fm_new[:end] + '\n  - "%s"' % new_link + fm_new[end:]
+        else:
+            fm_new = fm_new.rstrip() + '\n  - "%s"' % new_link
     else:
         fm_new = fm_text.rstrip() + '\nsemantic_links:\n  - "%s"' % new_link
 

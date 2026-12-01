@@ -27,6 +27,8 @@ except ImportError:
     import _node_io
 
 MIN_ANCHOR_OVERLAP = 2
+FAN_OUT_CAP = 20     # max nodes per anchor before it stops crosslinking
+CONST_WEIGHT = 1000  # same-constellation pairs rank above any anchor overlap
 
 
 def read_node(path):
@@ -47,48 +49,56 @@ def load_all(folders):
     for folder in folders:
         if not os.path.exists(folder):
             continue
-        for fn in sorted(os.listdir(folder)):
-            if not fn.endswith('.md'):
-                continue
-            data = read_node(os.path.join(folder, fn))
+        for path in _node_io.iter_md_files(folder):
+            data = read_node(path)
             if data and data['id']:
                 nodes[data['id']] = data
     return nodes
 
 
 def find_pairs(nodes):
-    pairs = []
-    ids = list(nodes.keys())
+    """Return [(a, b, reason)] sorted by link strength (const > anchor overlap).
+
+    Anchor Fan-Out Cap: anchors shared by > FAN_OUT_CAP nodes stop producing
+    links (they are hubs, e.g. ``api``, and would explode the graph).
+    """
+    fanout = defaultdict(set)
+    for nid, nd in nodes.items():
+        for a in nd['anchors']:
+            fanout[a].add(nid)
+    usable = {a for a, ns in fanout.items() if len(ns) <= FAN_OUT_CAP}
+
+    raw = []  # (strength, a, b, reason)
+    seen = set()
 
     const_groups = defaultdict(list)
     for nid, nd in nodes.items():
         if nd['constellation']:
             const_groups[nd['constellation']].append(nid)
-
-    const_linked = set()
     for const, members in const_groups.items():
         for i in range(len(members)):
             for j in range(i + 1, len(members)):
-                pairs.append((members[i], members[j], f'const:{const}'))
-                const_linked.add(tuple(sorted([members[i], members[j]])))
+                key = tuple(sorted([members[i], members[j]]))
+                if key in seen:
+                    continue
+                seen.add(key)
+                raw.append((CONST_WEIGHT, members[i], members[j], f'const:{const}'))
 
+    ids = list(nodes.keys())
     for i in range(len(ids)):
         for j in range(i + 1, len(ids)):
             key = tuple(sorted([ids[i], ids[j]]))
-            if key in const_linked:
+            if key in seen:
                 continue
-            overlap = set(nodes[ids[i]]['anchors']) & set(nodes[ids[j]]['anchors'])
+            overlap = (set(nodes[ids[i]]['anchors']) &
+                       set(nodes[ids[j]]['anchors'])) & usable
             if len(overlap) >= MIN_ANCHOR_OVERLAP:
-                pairs.append((ids[i], ids[j], f'anchors:{",".join(sorted(overlap)[:3])}'))
+                seen.add(key)
+                raw.append((len(overlap), ids[i], ids[j],
+                            f'anchors:{",".join(sorted(overlap)[:3])}'))
 
-    seen = set()
-    unique = []
-    for a, b, reason in pairs:
-        key = tuple(sorted([a, b]))
-        if key not in seen:
-            seen.add(key)
-            unique.append((a, b, reason))
-    return unique
+    raw.sort(key=lambda p: (-p[0], p[1], p[2]))
+    return [(a, b, reason) for _s, a, b, reason in raw]
 
 
 def apply_link(nid, target, reason, nodes, max_links):

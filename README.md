@@ -12,7 +12,7 @@
 that gives LLM agents persistent, scalable, low-latency long-term memory without
 heavy vector-database overhead.
 
-Battle-tested on a real-world personal knowledge graph of **532 structured memory
+Battle-tested on a real-world personal knowledge graph of **624 structured memory
 nodes (~2.6M+ chars indexed)** and **460+ typed semantic links**, with schema
 integrity enforced by deterministic, zero-token CI checks.
 
@@ -123,10 +123,10 @@ Dev tools:
 
 | Metric | Value |
 | :--- | :--- |
-| Production graph scale | 532 nodes (~2.6M+ chars indexed) |
+| Production graph scale | 624 nodes (~2.6M+ chars indexed) |
 | Typed semantic links | 460+ edges |
 | Embedding links | 1496 (top-5, threshold 0.88) |
-| YAML validity — production | 100% (532/532), enforced by `critic_check` |
+| YAML validity — production | 100% (624/624), enforced by `critic_check` |
 | YAML validity — demo corpus | 100% (6/6 PASS) |
 | Chunk granularity | ~5,000 chars |
 | Retrieval strategy | progressive disclosure |
@@ -208,7 +208,7 @@ consumes model tokens).
 The demo corpus (`KEDR_001..006`) is written in **Russian** to verify Cyrillic
 tokenization and semantic anchors. All tools and the schema are
 language-agnostic. The full story is told as a longread in
-[`docs/longread.md`](docs/longread.md) — each chapter maps to one SPINE mechanic.
+[`docs/longread.md`](https://github.com/Scrimal/SPINE-Memory/blob/main/docs/longread.md) — each chapter maps to one SPINE mechanic.
 
 Raw chunks are named `U<number>.md` and paired with `nodes/<ID>.md` by the
 trailing number (`U001` ↔ `KEDR_001`).

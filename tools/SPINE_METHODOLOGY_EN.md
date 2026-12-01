@@ -113,7 +113,7 @@ contracts — add optional frontmatter fields. SPINE does not index source code:
 LSP / Tree-sitter / `ripgrep` own that. SPINE stores *why*.
 
 ```yaml
-kind: adr | postmortem | gotcha | contract   # one of four kinds
+kind: adr | postmortem | gotcha | contract | dead_end   # one of five kinds
 repo_ref:                                     # pointer to Git, not a copy
   path: src/auth/jwt.py
   commit: a1b2c3d
@@ -129,6 +129,9 @@ status: active | superseded | historical      # facts don't decay; they get supe
 - `status` replaces `decay_factor` for code nodes: a bugfix post-mortem does not
   become less true with time — it becomes historical. Whether it still applies
   *now* is answered by the repository (ripgrep/LSP), never by SPINE.
+- `dead_end` — a reverted approach / dead-end (not a "trap", but "we tried X and
+  rolled back"): stores the falsification fact so the rejected branch is never
+  re-attempted.
 - `SOURCE_BASE` may be short for code nodes; the raw PR description / incident
   discussion is enough — the source itself lives in Git.
 
@@ -187,7 +190,7 @@ One record = one full cycle:
 4. **Cleaned data.** ~25 lines of facts.
 5. **Impact.** `strategic_weight` + `key_insight`.
 6. **Basement.** Full source text (≥70% of raw).
-7. **Validation.** Run `_critic_check.sh` until a clean `PASS`.
+7. **Validation.** Run `spine critic` until a clean `PASS`.
 8. **Linking.** `_crosslink.py` + reverse index.
 
 Forbidden: batch processing without validation, shrinking `SOURCE_BASE` below
@@ -200,7 +203,7 @@ so that raw or invalid nodes never pollute the production graph:
 
 1. **Temp Staging** — a node draft is written to a `TEMP` buffer, not to the
    production base.
-2. **Zero-Token Critic** — `_critic_check.sh` runs on the draft (token-free:
+2. **Zero-Token Critic** — `spine critic` runs on the draft (token-free:
    bash/Python, no LLM).
 3. **Bounded Discretion** — the agent resolves boundary cases on its own (a
    short source below the line limit, a decimal point mistaken for a sentence
@@ -218,7 +221,7 @@ All utilities live in `tools/` and run from the repository root.
 
 | Tool | Purpose |
 |------|---------|
-| `_critic_check.sh` | auto-audit: impulse ≤2 lines, summary ≤7 sentences, source_base ≥70%, vectors with `#` |
+| `spine critic` | auto-audit: impulse ≤2 lines, summary ≤7 sentences, source_base ≥70%, vectors with `#` |
 | `_check_anchors.py` | anchor validation against `anchors/anchor_dump.json` |
 | `_crosslink.py` | smart links: constellations + anchor overlap (≥2), per-node limit |
 | `_wander.py` | graph traversal via forward and backlinks |
@@ -227,7 +230,7 @@ All utilities live in `tools/` and run from the repository root.
 Quick test after build:
 
 ```bash
-bash tools/_critic_check.sh nodes raw
+spine critic nodes raw
 python tools/_check_anchors.py nodes/KEDR_001.md --dump anchors/anchor_dump.json --quiet
 python tools/_wander.py --from KEDR_001 --hops 2 --folder nodes
 ```

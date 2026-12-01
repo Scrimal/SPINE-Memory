@@ -70,7 +70,7 @@ def main():
         with open(path, 'r', encoding='utf-8') as f:
             content = f.read()
         new = inject_embed_links(content, links)
-        with open(path, 'w', encoding='utf-8') as f:
+        with open(path, 'w', encoding='utf-8', newline='\n') as f:
             f.write(new)
         applied += 1
         print('embed links: %s <- %d links' % (nid, len(links)))

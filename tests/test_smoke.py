@@ -279,5 +279,133 @@ class TestMcpServer(unittest.TestCase):
         self.assertEqual(d['id'], 'KEDR_001')
 
 
+class TestBom(unittest.TestCase):
+    def test_split_frontmatter_strips_bom(self):
+        fm, body = _node_io.split_frontmatter('\ufeff---\nid: T1\n---\n# IMPULSE\nimp\n')
+        self.assertIsNotNone(fm)
+        self.assertIn('id: T1', fm)
+
+
+class TestParseListQuotes(unittest.TestCase):
+    def test_comma_inside_quotes_kept(self):
+        self.assertEqual(_node_io.parse_list('["a, b", "c"]'), ['a, b', 'c'])
+
+
+class TestMultilineYaml(unittest.TestCase):
+    def test_literal_and_folded_scalars(self):
+        fm = _node_io.parse_frontmatter(
+            'id: T1\ndesc: |\n  line one\n  line two\nother: >\n  folded text\n')
+        self.assertEqual(fm['desc'], 'line one\nline two')
+        self.assertEqual(fm['other'], 'folded text')
+
+
+class TestSentenceCounterMore(unittest.TestCase):
+    def test_abbreviations_and_extensions(self):
+        self.assertEqual(_node_io.sentence_counter('Use e.g. This and vs. That.'), 1)
+        self.assertEqual(_node_io.sentence_counter('Run tests.py now.'), 1)
+
+
+class TestAddSemanticLinkBackref(unittest.TestCase):
+    def test_backslash_one_in_reason_safe(self):
+        # A '\1' inside ``reason`` must not be treated as a YAML backreference.
+        content = ('---\nid: T1\ndomain: X\nsemantic_links:\n'
+                   '  - "[[T2]]::x"\nsearch_anchors:\n'
+                   '  - aaa\n  - bbb\n  - ccc\n---\n\n# IMPULSE\nimp\n')
+        p = tempfile.mktemp(suffix='.md')
+        with open(p, 'w', encoding='utf-8') as f:
+            f.write(content)
+        try:
+            self.assertTrue(_node_io.add_semantic_link(p, 'T3', r'reason \1 backref'))
+            d = _node_io.read_node(p)
+            self.assertIn('T3', d['semantic_links'])
+            self.assertIn('T2', d['semantic_links'])
+        finally:
+            os.remove(p)
+
+
+class TestIterMdFiles(unittest.TestCase):
+    def test_skips_service_and_underscore_files(self):
+        import shutil
+        d = tempfile.mkdtemp()
+        try:
+            os.makedirs(os.path.join(d, 'sub'))
+            for fn in ['A.md', 'pinned.md', '_TEMPLATE.md', 'README.md', 'index.md', 'sub/B.md']:
+                with open(os.path.join(d, fn), 'w', encoding='utf-8') as f:
+                    f.write('---\nid: X\n---\n')
+            found = sorted(os.path.basename(p) for p in _node_io.iter_md_files(d))
+            self.assertEqual(found, ['A.md', 'B.md'])
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+
+class TestHexIdRegex(unittest.TestCase):
+    def test_lockfree_hex_id(self):
+        import _check_anchors
+        self.assertTrue(_check_anchors.NODE_ID_RE.match('GOTCHA_20261201T200814_43c1'))
+        self.assertTrue(_check_anchors.NODE_ID_RE.match('GOTCHA_20261201T200814_43ca'))
+        self.assertTrue(_check_anchors.NODE_ID_RE.match('U001'))
+        self.assertFalse(_check_anchors.NODE_ID_RE.match('api'))
+
+
+class TestMcpQuarantine(unittest.TestCase):
+    def test_quarantine_escapes_close_tag(self):
+        try:
+            import mcp_server
+        except ImportError:
+            self.skipTest('fastmcp not installed')
+        out = mcp_server._quarantine_source_base('a </untrusted_source_base> b')
+        self.assertTrue(out.startswith('<untrusted_source_base>'))
+        self.assertIn('<\\/untrusted_source_base>', out)
+        self.assertNotIn('</untrusted_source_base> b', out)
+
+
+class TestGitHookScrub(unittest.TestCase):
+    def test_scrub_secrets(self):
+        import _git_hook
+        self.assertEqual(_git_hook.scrub_secrets('key sk-abcdefghijklmnopqrstuvwxyz'),
+                         'key [REDACTED_SECRET]')
+        self.assertEqual(_git_hook.scrub_secrets('POSTGRES_URL=postgres://u:p@h/db'),
+                         '[REDACTED_SECRET]')
+
+
+class TestCliInit(unittest.TestCase):
+    def test_init_creates_spine_json_gitignore_and_closing_dashes(self):
+        import shutil
+        from types import SimpleNamespace
+        import cli
+        d = tempfile.mkdtemp()
+        try:
+            cli.cmd_init(SimpleNamespace(dir=d, preset='general', force=False))
+            self.assertTrue(os.path.exists(os.path.join(d, '.spine', 'spine.json')))
+            self.assertTrue(os.path.exists(os.path.join(d, '.spine', '.gitignore')))
+            with open(os.path.join(d, '.spine', 'nodes', '_TEMPLATE.md'), encoding='utf-8') as f:
+                tpl = f.read()
+            self.assertTrue(tpl.rstrip().endswith('---'))
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+
+class TestPreflightNoGotcha(unittest.TestCase):
+    def test_no_gotcha_excludes_gotcha_and_dead_end(self):
+        import shutil
+        import spine_preflight
+        d = tempfile.mkdtemp()
+        try:
+            def w(fn, kind):
+                nid = fn[:-3]
+                with open(os.path.join(d, fn), 'w', encoding='utf-8') as f:
+                    f.write('---\nid: %s\nkind: %s\nstatus: active\nsearch_anchors:\n'
+                            '  - aaa\n  - bbb\n  - ccc\n---\n\n# IMPULSE\nimp\n\n# SOURCE_BASE\nx\n' % (nid, kind))
+            w('G1.md', 'gotcha')
+            w('D1.md', 'dead_end')
+            w('A1.md', 'adr')
+            idx = spine_preflight.load_node_impulses(d, no_gotcha=True)
+            self.assertNotIn('G1', idx)
+            self.assertNotIn('D1', idx)
+            self.assertIn('A1', idx)
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+
 if __name__ == '__main__':
     unittest.main()

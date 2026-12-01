@@ -111,7 +111,7 @@ semantic_links:              # смысловые связи
 исходники: это умеют LSP / Tree-sitter / `ripgrep`. SPINE хранит *почему*.
 
 ```yaml
-kind: adr | postmortem | gotcha | contract   # один из четырёх видов
+kind: adr | postmortem | gotcha | contract | dead_end   # один из пяти видов
 repo_ref:                                     # указатель на Git, не копия
   path: src/auth/jwt.py
   commit: a1b2c3d
@@ -127,6 +127,8 @@ status: active | superseded | historical      # факты не «протуха
 - `status` заменяет `decay_factor` для кодовых узлов: post-mortem о багфиксе не
   становится менее истинным со временем — он становится историческим. Применим
   ли он *сейчас*, отвечает репозиторий (ripgrep/LSP), а не SPINE.
+- `dead_end` — тупик/откат решения (не «грабля», а «пробовали X и откатили»):
+  хранит falsification-факт, чтобы не возвращаться к отвергнутой ветке.
 - `SOURCE_BASE` для кодовых узлов может быть коротким: достаточно сырого
   описания PR / разбора инцидента — сам код уже живёт в Git.
 
@@ -188,7 +190,7 @@ status: active | superseded | historical      # факты не «протуха
 4. **Очищенные данные.** ~25 строк фактов.
 5. **Оценка влияния.** `strategic_weight` + `key_insight`.
 6. **Подвал.** Полный исходный текст (≥70% сырья).
-7. **Валидация.** Прогон через `_critic_check.sh` до чистого `PASS`.
+7. **Валидация.** Прогон через `spine critic` до чистого `PASS`.
 8. **Связывание.** `_crosslink.py` + обратный индекс.
 
 Запрещается: пакетная обработка без валидации, сокращение `SOURCE_BASE` ниже
@@ -201,7 +203,7 @@ status: active | superseded | historical      # факты не «протуха
 
 1. **Temp Staging** — черновик узла пишется во временный буфер `TEMP`, а не в
    боевую базу.
-2. **Zero-Token Critic** — на черновике прогоняется `_critic_check.sh`
+2. **Zero-Token Critic** — на черновике прогоняется `spine critic`
    (бесплатно по токенам: bash/Python, без LLM).
 3. **Bounded Discretion** — агент сам разрешает граничные случаи (короткий
    исходник ниже лимита строк, десятичная точка, принятая за конец
@@ -219,7 +221,7 @@ status: active | superseded | historical      # факты не «протуха
 
 | Утилита | Назначение |
 |---------|-----------|
-| `_critic_check.sh` | автоаудит: импульс ≤2 строк, сводка ≤7 предложений, source_base ≥70%, векторы с `#` |
+| `spine critic` | автоаудит: импульс ≤2 строк, сводка ≤7 предложений, source_base ≥70%, векторы с `#` |
 | `_check_anchors.py` | валидация якорей против канона `anchors/anchor_dump.json` |
 | `_crosslink.py` | умные связи: созвездия + пересечение якорей (≥2), лимит на узел |
 | `_wander.py` | обход графа по прямым и обратным связям |
@@ -228,7 +230,7 @@ status: active | superseded | historical      # факты не «протуха
 Быстрый тест после сборки:
 
 ```bash
-bash tools/_critic_check.sh nodes raw
+spine critic nodes raw
 python tools/_check_anchors.py nodes/KEDR_001.md --dump anchors/anchor_dump.json --quiet
 python tools/_wander.py --from KEDR_001 --hops 2 --folder nodes
 ```

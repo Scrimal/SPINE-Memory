@@ -49,7 +49,11 @@ STOPWORDS_EN = set(
     'when where why how'.split()
 )
 STOPWORDS = STOPWORDS_RU | STOPWORDS_EN
-ID_RE = re.compile(r'^[A-Za-z]+[_-]?\d+')
+# Old ids (U001, KEDR_001) + lock-free --learn ids (hex suffix may end in a letter).
+ID_RE = re.compile(
+    r'^(?:[A-Za-z][A-Za-z0-9_]*\d+'
+    r'|[A-Za-z]+_\d{8}T\d{6}_[0-9a-f]{4})$'
+)
 
 
 def decay_factor(days):
@@ -101,10 +105,8 @@ def load_all(folders):
     for folder in folders:
         if not os.path.isdir(folder):
             continue
-        for fn in sorted(os.listdir(folder)):
-            if not fn.endswith('.md'):
-                continue
-            data = read_node(os.path.join(folder, fn))
+        for path in _node_io.iter_md_files(folder):
+            data = read_node(path)
             nodes[data['id']] = data
     return nodes
 
@@ -140,7 +142,8 @@ def audit(nodes, repo=None):
                 metrics['dead_links'].append('%s -> %s' % (nid, t))
         if repo:
             for ref in nd['code_refs']:
-                p = ref.split('::')[0].split('@')[0].strip()
+                # maxsplit=1 keeps C++ methods: 'file.cpp::Class::method' -> 'file.cpp'.
+                p = ref.split('::', 1)[0].split('@', 1)[0].strip()
                 if p and not os.path.exists(os.path.join(repo, p)):
                     metrics['stale_code_refs'].append('%s -> %s' % (nid, p))
 
@@ -153,11 +156,14 @@ def audit(nodes, repo=None):
 
 
 def read_inbox(thoughts_dir):
+    """Return (text, stat_key) where stat_key=(st_mtime_ns, st_size) or None."""
     inbox = os.path.join(thoughts_dir, 'inbox.md')
     if not os.path.exists(inbox):
-        return ''
+        return '', None
     with open(inbox, 'r', encoding='utf-8') as f:
-        return f.read().strip()
+        text = f.read().strip()
+    st = os.stat(inbox)
+    return text, (st.st_mtime_ns, st.st_size)
 
 
 def answer_question(question, nodes):
@@ -196,7 +202,7 @@ def main():
     folders = args.folder or [DEFAULT_NODES]
     nodes = load_all(folders)
     met = audit(nodes, args.repo)
-    question = read_inbox(args.thoughts_dir)
+    question, inbox_stat = read_inbox(args.thoughts_dir)
 
     todo = []
     if args.todo_file and os.path.exists(args.todo_file):
@@ -204,7 +210,7 @@ def main():
             todo = [l.strip().lstrip('- ').strip()
                     for l in f if l.strip().startswith('-')]
 
-    CODE_KINDS = {'adr', 'postmortem', 'gotcha', 'contract'}
+    CODE_KINDS = {'adr', 'postmortem', 'gotcha', 'contract', 'dead_end'}
 
     def eff_weight(nd):
         # CODE_MEMORY nodes and active nodes stay hot — no temporal decay.
@@ -219,7 +225,7 @@ def main():
 
     if args.autoheal:
         subprocess.run([sys.executable, os.path.join(BASE, '_build_index.py')],
-                       check=False)
+                       check=False, encoding='utf-8', errors='replace')
 
     date = datetime.now().strftime('%Y-%m-%d')
     os.makedirs(args.thoughts_dir, exist_ok=True)
@@ -289,8 +295,14 @@ def main():
 
     if question:
         inbox = os.path.join(args.thoughts_dir, 'inbox.md')
-        if os.path.exists(inbox):
-            os.remove(inbox)
+        try:
+            st = os.stat(inbox)
+            # Delete only if unchanged since read — a new question written in
+            # the meantime must survive for the next daemon run.
+            if (st.st_mtime_ns, st.st_size) == inbox_stat:
+                os.remove(inbox)
+        except OSError:
+            pass
 
     print('nodes: %d | yaml_broken: %d | source_empty: %d | isolated: %d' % (
         met['total'], len(met['yaml_broken']), len(met['source_empty']),

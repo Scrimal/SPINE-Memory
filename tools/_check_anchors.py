@@ -35,7 +35,12 @@ FUZZY_THRESHOLD = 0.78
 MAX_TOKENS = 5
 MIN_TOKENS = 2
 ANCHOR_PATTERN = re.compile(r'^[a-zа-яё0-9_]+$')
-NODE_ID_RE = re.compile(r'^[A-Za-z][A-Za-z0-9_]*\d+$')
+# Old ids (U001, KEDR_001, NOTE_12) + lock-free --learn ids
+# (GOTCHA_20261201T200814_43c1 — hex suffix may end in a LETTER, not a digit).
+NODE_ID_RE = re.compile(
+    r'^(?:[A-Za-z][A-Za-z0-9_]*\d+'
+    r'|[A-Za-z]+_\d{8}T\d{6}_[0-9a-f]{4})$'
+)
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_DUMP = os.environ.get(

@@ -24,7 +24,16 @@ try:
 except ImportError:
     import _node_io
 
-REVERSE_PATH = os.path.join(_node_io.find_spine_root(), 'reverse_index.json')
+DEFAULT_REVERSE_PATH = os.path.join(_node_io.find_spine_root(), 'reverse_index.json')
+
+
+def _resolve_reverse_path(folders):
+    """reverse_index.json first in the parent of the first --folder, else root."""
+    if folders and os.path.isdir(folders[0]):
+        candidate = os.path.join(os.path.dirname(folders[0]), 'reverse_index.json')
+        if os.path.exists(candidate):
+            return candidate
+    return DEFAULT_REVERSE_PATH
 
 
 def read_node(path):
@@ -42,21 +51,20 @@ def load_index(folders):
     for folder in folders:
         if not os.path.exists(folder):
             continue
-        for f in sorted(os.listdir(folder)):
-            if not f.endswith('.md'):
-                continue
-            data = read_node(os.path.join(folder, f))
+        for path in _node_io.iter_md_files(folder):
+            data = read_node(path)
             node_index[data['id']] = data
             for a in data['anchors']:
                 anchor_index.setdefault(a, []).append(data['id'])
     return node_index, anchor_index
 
 
-def load_reverse(include_embed=False):
+def load_reverse(include_embed=False, reverse_path=None):
     backlinks = {}
-    if not os.path.exists(REVERSE_PATH):
+    path = reverse_path or DEFAULT_REVERSE_PATH
+    if not os.path.exists(path):
         return backlinks
-    with open(REVERSE_PATH, 'r', encoding='utf-8') as f:
+    with open(path, 'r', encoding='utf-8') as f:
         data = json.load(f)
     forward = dict(data.get('forward', {}))
     if include_embed:
@@ -71,7 +79,7 @@ def load_reverse(include_embed=False):
 
 
 def wander(start, hops, node_index, anchor_index, backlinks=None,
-           show_back=False, include_embed=False):
+           show_back=False, include_embed=False, max_nodes=25):
     if start in node_index:
         current = start
     elif start in anchor_index:
@@ -84,6 +92,9 @@ def wander(start, hops, node_index, anchor_index, backlinks=None,
     queue = deque([(current, 0)])
 
     while queue:
+        if len(visited) >= max_nodes:
+            print('... (limit %d nodes reached)' % max_nodes)
+            break
         nid, depth = queue.popleft()
         if nid in visited or depth > hops:
             continue
@@ -128,17 +139,19 @@ def main():
     p.add_argument('--back', action='store_true', help='show backlinks')
     p.add_argument('--embed', action='store_true',
                    help='also walk embed links (## EMBED_LINKS)')
+    p.add_argument('--limit', type=int, default=25,
+                   help='max nodes to visit (guards hub explosion)')
     args = p.parse_args()
 
     folders = args.folder or [os.path.join(_node_io.find_spine_root(), 'nodes')]
     ni, ai = load_index(folders)
-    bl = load_reverse(args.embed) if args.back else None
+    bl = load_reverse(args.embed, _resolve_reverse_path(folders)) if args.back else None
 
     extra = (' back' if args.back else '') + (' embed' if args.embed else '')
     print('WANDERER | %s | hops: %d | index: %d nodes%s' % (
         args.start, args.hops, len(ni), extra))
     print()
-    wander(args.start, args.hops, ni, ai, bl, args.back, args.embed)
+    wander(args.start, args.hops, ni, ai, bl, args.back, args.embed, args.limit)
 
 
 if __name__ == '__main__':

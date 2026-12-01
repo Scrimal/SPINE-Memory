@@ -18,7 +18,7 @@ pip install -e .[dev]
 python -m unittest
 
 # 2. node quality audit (validates YAML, anchors, vectors, sections)
-bash tools/_critic_check.sh nodes raw anchors/anchor_dump.json
+spine critic nodes raw anchors/anchor_dump.json
 
 # 3. build (run in /tmp to avoid polluting the repo)
 python -m build
@@ -27,7 +27,7 @@ python -m build
 ## Pull request requirements
 
 - One logical change per PR.
-- New `nodes/*.md` must pass `tools/_critic_check.sh` and use the schema from
+- New `nodes/*.md` must pass `spine critic` and use the schema from
   `methodology/SPINE_METHODOLOGY.md`.
 - Raw chunks live in `raw/`, processed nodes in `nodes/` — keep the
   `U<n>` ↔ `KEDR_<n>` trailing-number pairing.

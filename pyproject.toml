@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "spine-memory"
-version = "0.2.7"
+version = "0.2.8"
 description = "Hierarchical Markdown/YAML graph memory for long-horizon AI agents — git-native, zero-token CI guardrails, no vector DB."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -38,6 +38,7 @@ dev = ["fastmcp>=2.0.0", "tiktoken>=0.7.0"]
 
 [project.scripts]
 spine = "spine_memory.cli:main"
+spine-mcp = "spine_memory.mcp_server:main"
 
 [tool.setuptools]
 package-dir = { "spine_memory" = "tools" }

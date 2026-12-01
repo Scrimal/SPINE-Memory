@@ -43,6 +43,21 @@ IMPULSE_LIMIT = 2
 SUMMARY_LIMIT = 7          # methodology says 5; critic tolerates up to 7
 SOURCE_MIN_PCT = 70
 
+# Secret patterns — a WARNING, not a FAIL: the node parses fine, but secrets
+# must never land in a committed node (they get scrubbed by the write-hook).
+SECRET_PATTERNS = [
+    re.compile(r'\bsk-[A-Za-z0-9]{16,}\b'),
+    re.compile(r'\bghp_[A-Za-z0-9]{20,}\b'),
+    re.compile(r'\bgithub_pat_[A-Za-z0-9_]{20,}\b'),
+    re.compile(r'Bearer\s+[A-Za-z0-9\-._~+/]+=*'),
+    re.compile(r'POSTGRES_URL\s*[:=]\s*\S+'),
+    re.compile(r'(?i)\b(password|passwd|pwd|secret|api_key|token)\s*[:=]\s*\S+\b'),
+]
+
+
+def _has_secret(text):
+    return any(rx.search(text) for rx in SECRET_PATTERNS) if text else False
+
 
 def _impulse_lines(impulse):
     return len([l for l in impulse.split('\n') if l.strip()])
@@ -132,6 +147,11 @@ def check_node(path, raw_dir, canon):
     vbad = _vectors_without_comment(content)
     if vbad:
         fails.append('VECTORS(%d)' % vbad)
+
+    # 7. SECRETS — warning only (scrub before commit, the node itself is fine).
+    if _has_secret(content):
+        print('WARN  %s : secret pattern found (scrub before commit)' % node_id,
+              file=sys.stderr)
 
     # 6. YAML — bare [[...]] anchors
     for a in d['search_anchors']:
