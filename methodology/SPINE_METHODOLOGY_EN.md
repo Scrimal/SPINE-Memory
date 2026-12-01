@@ -154,7 +154,10 @@ are written after `::`.
 
 YAML links are unidirectional. The reverse index (`reverse_index.json`) is
 computed at graph compilation and enables bidirectional navigation without
-duplicating data in nodes.
+duplicating data in nodes. Compilation is **recursive** (nested node folders)
+and **incremental**: `_build_index.py` writes a `cache.json` contract
+(`cache_version: 1`, per-file `[mtime_ns, size, sha256[:12]]`) and skips the
+rebuild when no input changed.
 
 ---
 

@@ -3,6 +3,9 @@
 > Читать на: [Русский](README_RU.md) · [English](README.md)
 
 ![CI](https://github.com/Scrimal/SPINE-Memory/actions/workflows/ci.yml/badge.svg)
+![PyPI](https://img.shields.io/pypi/v/spine-memory.svg)
+![Python](https://img.shields.io/pypi/pyversions/spine-memory.svg)
+![License](https://img.shields.io/github/license/Scrimal/SPINE-Memory.svg)
 
 **SPINE** — лёгкий фреймворк когнитивной памяти на Markdown и YAML, дающий
 LLM-агентам устойчивую, масштабируемую и низколатентную долговременную память
@@ -137,8 +140,6 @@ Dev-инструменты:
 Память — это обычный Markdown в Git: открой в Obsidian, `grep`-ни, `diff`-ни,
 прочитай своими глазами. Никакого чёрного ящика и «поверь, вектор так сказал».
 
-![Граф SPINE в Obsidian](assets/graph_dark.png)
-
 ---
 
 ## Batch Ingestion & Staging Workflow
@@ -176,8 +177,6 @@ flowchart LR
 ├── README_RU.md
 ├── SKILL.md                   # скилл для агентов (Pi, Claude Code, Cursor)
 ├── requirements.txt           # опц. зависимости (fastmcp, tiktoken)
-├── assets/
-│   └── graph_dark.png         # скриншот графа из Obsidian
 ├── methodology/
 │   ├── SPINE_METHODOLOGY.md      # спецификация (RU)
 │   └── SPINE_METHODOLOGY_EN.md   # спецификация (EN)
@@ -259,6 +258,7 @@ python tools/mcp_server.py
 python tools/benchmark_tokens.py
 
 # 8. Пересборка обратного индекса + обновление канона якорей
+#    (рекурсивный обход; cache.json пропускает пересборку при неизменном входе)
 python tools/_build_index.py
 
 # 9. Ночная консолидация + самоаудит
@@ -299,3 +299,21 @@ semantic_links:
 ```
 
 Полная спецификация: `methodology/SPINE_METHODOLOGY.md` (EN: `methodology/SPINE_METHODOLOGY_EN.md`).
+
+---
+
+## Экосистема: картриджи для агентов на Agensi.io
+
+SPINE-Memory — это бесплатное, git-нативное ядро. Сопутствующие **картриджи
+для агентов** распространяются на **Agensi.io**:
+
+| Картридж | Что добавляет |
+|-----------|--------------|
+| `repo-immune-system` | гвард gotcha / dead-end на write-hook + Circuit Breaker |
+| `memory-janitor` | рекурсивный index / crosslink / audit + общий `cache.json` |
+| `token-diet-context` | компакция со стабильным KV-префиксом + бюджет токенов + `scan`/`pipe` |
+| `epistemic-code-critic` | Попперовские / Байесовские гейты код-ревью + `blast_radius.py` |
+| `anti-lobotomy` | детектор дрейфа личности + 4 готовых пресета |
+
+Каждый картридж автономен (только stdlib, без импортов между собой) и общается
+через два текстовых контракта: YAML-frontmatter узла и JSON-вывод CLI.

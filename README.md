@@ -2,8 +2,11 @@
 
 > Read this in: [English](README.md) · [Русский](README_RU.md)
 
-![CI](https://github.com/Scrimal/SPINE-Memory/actions/workflows/ci.yml/badge.svg) [![PyPkgScore](https://www.pypkgscore.com/badge/spine-memory.svg)](https://www.pypkgscore.com/p/spine-memory/)
-
+![CI](https://github.com/Scrimal/SPINE-Memory/actions/workflows/ci.yml/badge.svg)
+[![PyPkgScore](https://www.pypkgscore.com/badge/spine-memory.svg)](https://www.pypkgscore.com/p/spine-memory/)
+![PyPI](https://img.shields.io/pypi/v/spine-memory.svg)
+![Python](https://img.shields.io/pypi/pyversions/spine-memory.svg)
+![License](https://img.shields.io/github/license/Scrimal/SPINE-Memory.svg)
 
 **SPINE** is a lightweight Markdown- and YAML-based cognitive memory framework
 that gives LLM agents persistent, scalable, low-latency long-term memory without
@@ -135,8 +138,6 @@ Dev tools:
 Memory is plain Markdown in Git — open it in Obsidian, `grep` it, `diff` it,
 read it with your own eyes. No black box, no "trust me, the vector said so".
 
-![SPINE graph rendered in Obsidian](assets/graph_dark.png)
-
 ---
 
 ## Batch Ingestion & Staging Workflow
@@ -174,8 +175,6 @@ consumes model tokens).
 ├── README_RU.md
 ├── SKILL.md                   # agent skill (Pi, Claude Code, Cursor)
 ├── requirements.txt           # optional deps (fastmcp, tiktoken)
-├── assets/
-│   └── graph_dark.png         # Obsidian graph screenshot
 ├── methodology/
 │   ├── SPINE_METHODOLOGY.md      # format spec (RU)
 │   └── SPINE_METHODOLOGY_EN.md   # format spec (EN)
@@ -197,7 +196,7 @@ consumes model tokens).
     ├── _crosslink.py
     ├── _wander.py
     ├── _quality_audit.py
-    ├── _build_index.py        # rebuild reverse_index + anchor canon
+    ├── _build_index.py        # rebuild reverse_index + anchor canon (recursive + cache.json)
     ├── _embed_links.py        # import precomputed embedding links
     ├── spine_preflight.py     # context radar for changed files
     ├── _git_hook.py           # PR -> node scaffold
@@ -257,6 +256,7 @@ python tools/mcp_server.py
 python tools/benchmark_tokens.py
 
 # 8. Rebuild reverse index + refresh anchor canon
+#    (recursive node walk; cache.json skips the rebuild when inputs are unchanged)
 python tools/_build_index.py
 
 # 9. Nightly consolidation + self-audit
@@ -297,3 +297,21 @@ semantic_links:
 ```
 
 Full specification: `methodology/SPINE_METHODOLOGY_EN.md` (RU: `methodology/SPINE_METHODOLOGY.md`).
+
+---
+
+## Ecosystem: agent cartridges on Agensi.io
+
+SPINE-Memory is the free, git-native core. Companion **agent cartridges** are
+distributed on **Agensi.io**:
+
+| Cartridge | What it adds |
+|-----------|--------------|
+| `repo-immune-system` | write-hook gotcha / dead-end guard + Circuit Breaker |
+| `memory-janitor` | recursive index / crosslink / audit + shared `cache.json` |
+| `token-diet-context` | KV-prefix-stable compaction + token budget + `scan`/`pipe` |
+| `epistemic-code-critic` | Popperian / Bayesian code-review gates + `blast_radius.py` |
+| `anti-lobotomy` | persona-lock drift detection + 4 ready presets |
+
+Each cartridge is autonomous (stdlib-only, no imports between them) and talks
+through two text contracts: the node YAML frontmatter and the CLI JSON output.

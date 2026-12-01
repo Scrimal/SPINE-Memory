@@ -53,6 +53,7 @@ python tools/_crosslink.py --folder nodes [--apply]
 python tools/_quality_audit.py --nodes nodes --raw raw
 
 # rebuild reverse_index.json + refresh anchor canon
+# (walks nodes/ recursively; skips rebuild via cache.json when inputs unchanged)
 python tools/_build_index.py
 ```
 
