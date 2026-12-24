@@ -43,14 +43,10 @@ NODE_ID_RE = re.compile(
 )
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-DEFAULT_DUMP = os.environ.get(
-    'SPINE_ANCHOR_DUMP',
-    os.path.join(_node_io.find_spine_root(), 'anchors', 'anchor_dump.json'),
-)
 
 
 def load_anchor_dump(path):
-    if not os.path.exists(path):
+    if not path or not os.path.exists(path):
         print(f"[WARN] anchor_dump.json not found: {path}")
         return set()
     with open(path, 'r', encoding='utf-8') as f:
@@ -130,7 +126,9 @@ def main():
     args = parser.parse_args()
 
     node_path = args.node
-    dump_path = args.dump or os.environ.get('SPINE_ANCHOR_DUMP', DEFAULT_DUMP)
+    root = _node_io.find_spine_root()
+    default_dump = os.path.join(root, 'anchors', 'anchor_dump.json') if root else None
+    dump_path = args.dump or os.environ.get('SPINE_ANCHOR_DUMP') or default_dump
     node_name = os.path.basename(node_path)
 
     canonical = load_anchor_dump(dump_path)

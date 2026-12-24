@@ -9,8 +9,10 @@ on:
 jobs:
   validate:
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
+        python-version: ['3.10', '3.11', '3.12', '3.13']
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout
@@ -19,7 +21,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version: ${{ matrix.python-version }}
 
       - name: Critic audit (nodes)
         run: python tools/_critic_check.py nodes raw anchors/anchor_dump.json
@@ -43,6 +45,9 @@ jobs:
 
       - name: Verify index is reproducible
         run: git diff --exit-code reverse_index.json anchors/anchor_dump.json
+
+      - name: Install MCP dep (for server tests)
+        run: pip install ".[mcp]"
 
       - name: Unit tests
         run: python -m unittest discover -s tests

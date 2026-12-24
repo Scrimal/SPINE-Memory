@@ -22,6 +22,34 @@ import re
 import sys
 from datetime import datetime
 
+# Secret patterns — one canonical list for the whole package (feedback #10).
+# Values that look like secrets (a literal of >= 8 chars) are caught; type
+# annotations (`password: str`) and calls (`token = get_token()`) are NOT.
+SECRET_PATTERNS = [
+    re.compile(r'(?i)\b(postgres_url|database_url|mysql_url|redis_url|connection_string)\b\s*[:=]\s*\S+'),
+    re.compile(r'\bsk-(?:proj-)?[A-Za-z0-9]{16,}\b'),
+    re.compile(r'\bsk-ant-[A-Za-z0-9\-_]{20,}\b'),
+    re.compile(r'\bghp_[A-Za-z0-9]{20,}\b'),
+    re.compile(r'\bgithub_pat_[A-Za-z0-9_]{20,}\b'),
+    re.compile(r'\bAKIA[0-9A-Z]{16}\b'),
+    re.compile(r'Bearer\s+[A-Za-z0-9\-._~+/]+=*'),
+    re.compile(r'\b\d{6,10}:[A-Za-z0-9_-]{30,}\b'),
+    re.compile(r'-----BEGIN [A-Z ]*PRIVATE KEY-----'),
+    re.compile(r'(?:postgres|postgresql|mysql|redis|mongodb)://[^\s"\']+:[^\s"\'@]+@'),
+    re.compile(r'(?i)\b(password|passwd|pwd|secret|api_key|apikey|token|access_key|db_password)\b\s*[:=]\s*["\']?[A-Za-z0-9_\-./+]{8,}["\']?(?![A-Za-z0-9_(])'),
+]
+
+REDACTED = '[REDACTED_SECRET]'
+
+
+def scrub_secrets(text):
+    """Redact known secret formats from ``text`` (write hooks, critic)."""
+    if not text:
+        return text
+    for rx in SECRET_PATTERNS:
+        text = rx.sub(REDACTED, text)
+    return text
+
 # The first ``---`` opens the frontmatter; the closing one must be a ``---``
 # on its own line. Everything after it is the body.
 _LIST_ITEM_RE = re.compile(r'^\s*-\s+(.*)$')
@@ -75,7 +103,31 @@ def find_spine_root():
        os.path.exists(os.path.join(cwd, 'reverse_index.json')):
         return cwd
 
-    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    # Checkout fallback: only when the checkout root actually IS a graph root
+    # (has nodes/ + reverse_index.json). A pip-installed copy resolves this to
+    # site-packages/, which is NOT a graph root and must never be written to.
+    checkout = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    if os.path.isdir(os.path.join(checkout, 'nodes')) and \
+       os.path.exists(os.path.join(checkout, 'reverse_index.json')):
+        return checkout
+
+    return None
+
+
+def require_spine_root():
+    """Return the graph root, or exit(1) with a clear message if absent.
+
+    CLI entry points call this once in main(). find_spine_root() returns None
+    when no graph is present so modules stay importable; commands that need a
+    graph must fail loudly instead of writing into site-packages.
+    """
+    root = find_spine_root()
+    if root is None:
+        print('ERROR: no SPINE graph found (no .spine/ and no nodes/ + '
+              'reverse_index.json). Run `spine init` or set SPINE_DIR.',
+              file=sys.stderr)
+        sys.exit(1)
+    return root
 
 
 _SERVICE_FILES = {'pinned.md', 'pinned.compact.md', 'README.md', 'index.md'}
@@ -129,6 +181,10 @@ _SENTENCE_END_RE = re.compile(r'[.!?](?=\s+[A-ZА-ЯЁ0-9]|\s*$)')
 _ABBREV_DOT_RE = re.compile(r'\b(e\.g|i\.e|vs|etc)\.', re.IGNORECASE)
 # File extensions appearing mid-sentence: "run tests.py Now".
 _EXT_DOT_RE = re.compile(r'\.(py|md|json|yml|yaml)(?=\s|[.!?]|$)', re.IGNORECASE)
+# Markdown list items ("- fact", "* fact", "1. fact") count as one unit each
+# even without a trailing sentence dot, so a bullet list cannot bypass the
+# summary length limit.
+_LIST_MARKER_RE = re.compile(r'^\s*(?:[-*+]|\d+[.)])\s+\S', re.MULTILINE)
 
 
 def sentence_counter(text):
@@ -137,14 +193,17 @@ def sentence_counter(text):
     Terminators are ``. ! ?`` followed by whitespace + uppercase/digit (or end
     of text). Dots that are NOT terminators are masked first: dots BETWEEN
     digits (``142.8``, ``v0.2.1``), abbreviation dots (``e.g.``, ``i.e.``,
-    ``vs.``, ``etc.``) and file-extension dots (``tests.py``).
+    ``vs.``, ``etc.``) and file-extension dots (``tests.py``). Markdown list
+    items are also one unit each.
     """
     if not text:
         return 0
     masked = re.sub(r'(?<=\d)\.(?=\d)', '', text)
     masked = _ABBREV_DOT_RE.sub(r'\1', masked)
     masked = _EXT_DOT_RE.sub(r'\1', masked)
-    return len(_SENTENCE_END_RE.findall(masked))
+    sentences = len(_SENTENCE_END_RE.findall(masked))
+    list_items = len(_LIST_MARKER_RE.findall(text))
+    return max(sentences, list_items)
 
 
 def paths_match(fp, ref):
@@ -434,6 +493,7 @@ def read_node(path):
         'constellation': fm.get('constellation'),
         'vectors': fm.get('vectors') or [],
         'search_anchors': fm.get('search_anchors') or [],
+        'synonyms': fm.get('synonyms') or [],
         'chronology': fm.get('chronology') or {},
         'semantic_links': sem,
         'embed_links': secs.get('embed_links', []),

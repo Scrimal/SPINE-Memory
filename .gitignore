@@ -25,3 +25,7 @@ whltest/
 build/
 dist/
 .venv/
+
+# Тесты / покрытие
+.coverage
+.pytest_cache/

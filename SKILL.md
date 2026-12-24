@@ -1,6 +1,6 @@
 ---
 name: spine-memory
-description: Manage, ingest, validate, and traverse a hierarchical Markdown/YAML graph memory (SPINE v2.1) with progressive disclosure and zero-token deterministic guardrails.
+description: Manage, ingest, validate, and traverse a hierarchical Markdown/YAML graph memory (SPINE v2.1) with progressive disclosure and deterministic guardrails.
 ---
 
 # SPINE Memory Agent Skill

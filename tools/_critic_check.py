@@ -40,23 +40,13 @@ except ImportError:
     import _check_anchors
 
 IMPULSE_LIMIT = 2
-SUMMARY_LIMIT = 7          # methodology says 5; critic tolerates up to 7
+SUMMARY_LIMIT = 5          # methodology says 5; the critic enforces it
 SOURCE_MIN_PCT = 70
-
-# Secret patterns — a WARNING, not a FAIL: the node parses fine, but secrets
-# must never land in a committed node (they get scrubbed by the write-hook).
-SECRET_PATTERNS = [
-    re.compile(r'\bsk-[A-Za-z0-9]{16,}\b'),
-    re.compile(r'\bghp_[A-Za-z0-9]{20,}\b'),
-    re.compile(r'\bgithub_pat_[A-Za-z0-9_]{20,}\b'),
-    re.compile(r'Bearer\s+[A-Za-z0-9\-._~+/]+=*'),
-    re.compile(r'POSTGRES_URL\s*[:=]\s*\S+'),
-    re.compile(r'(?i)\b(password|passwd|pwd|secret|api_key|token)\s*[:=]\s*\S+\b'),
-]
 
 
 def _has_secret(text):
-    return any(rx.search(text) for rx in SECRET_PATTERNS) if text else False
+    # One canonical list in _node_io (feedback #10), not a local copy.
+    return any(rx.search(text) for rx in _node_io.SECRET_PATTERNS) if text else False
 
 
 def _impulse_lines(impulse):
@@ -99,7 +89,8 @@ def check_node(path, raw_dir, canon):
     node_id = os.path.basename(path).replace('.md', '')
     d = _node_io.read_node(path)
     if d is None:
-        return {'id': node_id, 'fails': ['YAML(no_frontmatter)']}
+        return {'id': node_id, 'fails': ['YAML(no_frontmatter)'],
+                'skipped_retention': True}
 
     fails = []
 
@@ -115,6 +106,7 @@ def check_node(path, raw_dir, canon):
 
     # 3. SOURCE_BASE retention (only when the matching raw chunk exists).
     raw_path = _raw_path(d, raw_dir)
+    skipped_retention = raw_path is None
     if raw_path:
         raw_size = os.path.getsize(raw_path)
         src_size = len(d['source_base'].encode('utf-8'))
@@ -159,7 +151,7 @@ def check_node(path, raw_dir, canon):
             fails.append('YAML(bare_anchors)')
             break
 
-    return {'id': node_id, 'fails': fails}
+    return {'id': node_id, 'fails': fails, 'skipped_retention': skipped_retention}
 
 
 def main():
@@ -177,11 +169,13 @@ def main():
     canon = _check_anchors.load_anchor_dump(dump) if os.path.exists(dump) else set()
 
     results = []
-    if os.path.isdir(args.nodes_dir):
-        for fn in sorted(os.listdir(args.nodes_dir)):
-            if fn.endswith('.md') and not fn.startswith('_'):
-                results.append(check_node(
-                    os.path.join(args.nodes_dir, fn), args.raw_dir, canon))
+    if not os.path.isdir(args.nodes_dir):
+        print('ERROR: nodes dir not found: %s' % args.nodes_dir, file=sys.stderr)
+        sys.exit(1)
+    for fn in sorted(os.listdir(args.nodes_dir)):
+        if fn.endswith('.md') and not fn.startswith('_'):
+            results.append(check_node(
+                os.path.join(args.nodes_dir, fn), args.raw_dir, canon))
 
     passed = [r for r in results if not r['fails']]
     failed = [r for r in results if r['fails']]
@@ -191,6 +185,7 @@ def main():
             'total': len(results),
             'passed': len(passed),
             'failed': len(failed),
+            'skipped_retention': sum(1 for r in results if r.get('skipped_retention')),
             'failures': [{'id': r['id'], 'fails': r['fails']} for r in failed],
         }, sys.stdout, ensure_ascii=False, indent=2)
         sys.stdout.write('\n')
@@ -198,6 +193,8 @@ def main():
         for r in results:
             if r['fails']:
                 print('FAIL  %s : %s' % (r['id'], ' '.join(r['fails'])))
+            elif r.get('skipped_retention'):
+                print('PASS  %s  [source retention: skipped (no raw ref)]' % r['id'])
             else:
                 print('PASS  %s' % r['id'])
         print()

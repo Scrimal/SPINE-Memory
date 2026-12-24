@@ -28,7 +28,6 @@ except ImportError:
     from _node_io import read_node, find_spine_root, paths_match, iter_md_files
 
 BASE = os.path.dirname(os.path.abspath(__file__))
-ROOT = find_spine_root()
 
 
 def load_code_index(path):
@@ -98,8 +97,10 @@ def main():
         if os.path.isdir(repo_spine):
             args.index = args.index or os.path.join(repo_spine, 'reverse_index.json')
             args.nodes = args.nodes or os.path.join(repo_spine, 'nodes')
-    args.index = args.index or os.path.join(ROOT, 'reverse_index.json')
-    args.nodes = args.nodes or os.path.join(ROOT, 'nodes')
+    if not args.index or not args.nodes:
+        root = find_spine_root()
+        args.index = args.index or (os.path.join(root, 'reverse_index.json') if root else None)
+        args.nodes = args.nodes or (os.path.join(root, 'nodes') if root else None)
 
     files = list(args.files) if args.files else []
     if args.repo:
@@ -114,7 +115,7 @@ def main():
         print('no changed files')
         return
 
-    if not os.path.exists(args.index):
+    if not args.index or not os.path.exists(args.index):
         print('index not found:', args.index)
         return
 

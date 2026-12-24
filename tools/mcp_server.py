@@ -73,7 +73,7 @@ def read_node(path):
         return {
             'path': path,
             'id': os.path.basename(path).replace('.md', ''),
-            'anchors': [], 'sem_links': [], 'embed_links': [],
+            'anchors': [], 'synonyms': [], 'sem_links': [], 'embed_links': [],
             'impulse': '', 'summary': '', 'cleaned': '', 'impact': '',
             'source_base': '',
         }
@@ -81,6 +81,7 @@ def read_node(path):
         'path': path,
         'id': d['id'],
         'anchors': d['search_anchors'],
+        'synonyms': d.get('synonyms') or [],
         'sem_links': d['semantic_links'],
         'embed_links': d['embed_links'],
         'impulse': d['impulse'],
@@ -109,38 +110,48 @@ def _nodes_mtime_key(nodes_dir):
     return (count, max_mtime, total)
 
 
-_INDEX_CACHE = {'key': None, 'node_index': {}, 'anchor_index': {}}
+_INDEX_CACHE = {'key': None, 'node_index': {}, 'anchor_index': {}, 'synonym_index': {}}
 
 
 def load_index():
-    """Load node/anchor index, cached by (file_count, max_mtime).
+    """Load node/anchor/synonym index, cached by (file_count, max_mtime).
 
     Every MCP call used to re-scan and re-parse the whole nodes/ dir. On a
     500-10 000 node graph that is pointless latency; the cache invalidates
     whenever any .md is added/removed or its mtime changes.
     """
-    nodes_dir = os.path.join(_node_io.find_spine_root(), 'nodes')
+    root = _node_io.find_spine_root()
+    if root is None:
+        return {}, {}, {}
+    nodes_dir = os.path.join(root, 'nodes')
     key = _nodes_mtime_key(nodes_dir)
     if _INDEX_CACHE['key'] == key:
-        return _INDEX_CACHE['node_index'], _INDEX_CACHE['anchor_index']
+        return (_INDEX_CACHE['node_index'], _INDEX_CACHE['anchor_index'],
+                _INDEX_CACHE['synonym_index'])
 
-    node_index, anchor_index = {}, {}
+    node_index, anchor_index, synonym_index = {}, {}, {}
     if os.path.isdir(nodes_dir):
         for path in _node_io.iter_md_files(nodes_dir):
             data = read_node(path)
             node_index[data['id']] = data
             for a in data['anchors']:
                 anchor_index.setdefault(a, []).append(data['id'])
+            for s in data['synonyms']:
+                synonym_index.setdefault(s, []).append(data['id'])
 
     _INDEX_CACHE['key'] = key
     _INDEX_CACHE['node_index'] = node_index
     _INDEX_CACHE['anchor_index'] = anchor_index
-    return node_index, anchor_index
+    _INDEX_CACHE['synonym_index'] = synonym_index
+    return node_index, anchor_index, synonym_index
 
 
 def load_reverse(include_embed=False):
     """Load reverse links {target: [sources]} from reverse_index.json."""
-    path = os.path.join(_node_io.find_spine_root(), 'reverse_index.json')
+    root = _node_io.find_spine_root()
+    if root is None:
+        return {}
+    path = os.path.join(root, 'reverse_index.json')
     if not os.path.exists(path):
         return {}
     with open(path, 'r', encoding='utf-8') as f:
@@ -161,7 +172,7 @@ mcp = FastMCP('spine-memory')
 @mcp.tool()
 def spine_list_nodes() -> list[str]:
     """Return the ids of all SPINE nodes in the graph."""
-    node_index, _ = load_index()
+    node_index, _, _ = load_index()
     return sorted(node_index.keys())
 
 
@@ -169,7 +180,7 @@ def spine_list_nodes() -> list[str]:
 def spine_wander(start: str, hops: int = 2, include_embed: bool = False,
                  max_nodes: int = 25) -> list[dict]:
     """Walk the graph from a node (or anchor) and return impulse chain."""
-    node_index, anchor_index = load_index()
+    node_index, anchor_index, _ = load_index()
 
     current = start
     starts = []
@@ -209,15 +220,19 @@ def spine_wander(start: str, hops: int = 2, include_embed: bool = False,
 
 
 def _quarantine_source_base(text):
-    """Wrap raw SOURCE_BASE in a quarantine tag, escaping close-tag attempts."""
-    text = text.replace('</untrusted_source_base>', '<\\/untrusted_source_base>')
-    return '<untrusted_source_base>\n' + text + '\n</untrusted_source_base>'
+    """Wrap raw SOURCE_BASE in a quarantine tag, escaping all angle brackets.
+
+    Escaping every ``<`` and ``>`` (and ``&``) means the raw text can never
+    close the wrapper itself, regardless of case or whitespace.
+    """
+    escaped = text.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
+    return '<untrusted_source_base>\n' + escaped + '\n</untrusted_source_base>'
 
 
 @mcp.tool()
 def spine_read_node(node_id: str, layer: str = 'summary') -> str:
     """Read one layer of a node: impulse|summary|cleaned|impact|source_base."""
-    node_index, _ = load_index()
+    node_index, _, _ = load_index()
     data = node_index.get(node_id)
     if not data:
         return f'node not found: {node_id}'
@@ -229,11 +244,32 @@ def spine_read_node(node_id: str, layer: str = 'summary') -> str:
     return data[layer]
 
 
+def _normalize_query(q):
+    return (q or '').strip().lower()
+
+
+def _search_indexes(query, anchor_index, synonym_index):
+    """Return sorted node ids whose anchors/synonyms prefix-match the query.
+
+    Case-insensitive and whitespace-tolerant: 'волося' finds 'волосяной_ком'.
+    """
+    q = _normalize_query(query)
+    if not q:
+        return []
+    hits = set()
+    for idx in (anchor_index, synonym_index):
+        for key, nids in idx.items():
+            k = str(key).strip().lower()
+            if k == q or k.startswith(q):
+                hits.update(nids)
+    return sorted(hits)
+
+
 @mcp.tool()
 def spine_search_anchors(anchor: str) -> list[str]:
-    """Return node ids matching an anchor."""
-    _, anchor_index = load_index()
-    return anchor_index.get(anchor, [])
+    """Return node ids matching an anchor or synonym (case-insensitive prefix)."""
+    _, anchor_index, synonym_index = load_index()
+    return _search_indexes(anchor, anchor_index, synonym_index)
 
 
 @mcp.tool()
@@ -245,7 +281,10 @@ def spine_backlinks(node_id: str, include_embed: bool = False) -> list[str]:
 @mcp.tool()
 def spine_for_file(filepath: str) -> list[dict]:
     """Return SPINE nodes (ADR/post-mortem/gotcha) linked to a code file."""
-    path = os.path.join(_node_io.find_spine_root(), 'reverse_index.json')
+    root = _node_io.find_spine_root()
+    if root is None:
+        return []
+    path = os.path.join(root, 'reverse_index.json')
     if not os.path.exists(path):
         return []
     with open(path, 'r', encoding='utf-8') as f:
@@ -255,20 +294,24 @@ def spine_for_file(filepath: str) -> list[dict]:
     for fp, nids in code_index.items():
         if _node_io.paths_match(fp, filepath):
             hits.update(nids)
-    node_index, _ = load_index()
+    node_index, _, _ = load_index()
     return [{'id': n, 'impulse': node_index.get(n, {}).get('impulse', '')}
             for n in sorted(hits)]
 
 
 @mcp.resource('spine://nodes/{node_id}')
 def get_node(node_id: str) -> str:
-    """Full markdown of a single node."""
-    node_index, _ = load_index()
+    """Full markdown of a single node (SOURCE_BASE quarantined)."""
+    node_index, _, _ = load_index()
     data = node_index.get(node_id)
     if not data:
         return f'node not found: {node_id}'
     with open(data['path'], 'r', encoding='utf-8') as f:
-        return f.read()
+        content = f.read()
+    sb = data.get('source_base')
+    if sb:
+        content = content.replace(sb, _quarantine_source_base(sb))
+    return content
 
 
 @mcp.resource('spine://methodology')

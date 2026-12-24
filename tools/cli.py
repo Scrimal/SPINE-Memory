@@ -158,17 +158,17 @@ def cmd_init(args):
         with open(path, 'w', encoding='utf-8', newline='\n') as f:
             f.write(content)
 
-    _write(os.path.join(spine_dir, 'SKILL.md'), skill)
+    _write(os.path.join(spine_dir, 'SKILL.md'), skill, protect=True)
     tpl_name = '_TEMPLATE_dev.md' if args.preset == 'dev' else '_TEMPLATE.md'
-    _write(os.path.join(spine_dir, 'nodes', tpl_name), template)
-    # Index/canon are user data — never clobber them without --force.
+    _write(os.path.join(spine_dir, 'nodes', tpl_name), template, protect=True)
+    # All scaffolds are user data — never clobber them without --force.
     _write(os.path.join(spine_dir, 'reverse_index.json'),
            json.dumps(EMPTY_INDEX, ensure_ascii=False, indent=2), protect=True)
     _write(os.path.join(spine_dir, 'anchors', 'anchor_dump.json'),
            json.dumps({}, ensure_ascii=False, indent=2), protect=True)
     _write(os.path.join(spine_dir, 'spine.json'),
-           json.dumps({'schema_version': 2}, ensure_ascii=False, indent=2))
-    _write(os.path.join(spine_dir, '.gitignore'), 'cache.json\ntemp/\n*.tmp\n')
+           json.dumps({'schema_version': 2}, ensure_ascii=False, indent=2), protect=True)
+    _write(os.path.join(spine_dir, '.gitignore'), 'cache.json\ntemp/\n*.tmp\n', protect=True)
 
     print('SPINE graph scaffolded in %s (preset: %s)' % (spine_dir, args.preset))
 
@@ -185,14 +185,17 @@ def cmd_doctor():
     print('[doctor] OK   spine-memory %s' % _version())
 
     root = _node_io.find_spine_root()
-    print('[doctor] OK   spine root: %s' % root)
-
-    nodes_dir = os.path.join(root, 'nodes')
-    if os.path.isdir(nodes_dir):
-        n = sum(1 for _ in _node_io.iter_md_files(nodes_dir))
-        print('[doctor] OK   nodes: %d' % n)
+    if root is None:
+        print('[doctor] WARN spine root: not found (run spine init)')
     else:
-        print('[doctor] WARN nodes/ not found (run spine init)')
+        print('[doctor] OK   spine root: %s' % root)
+
+        nodes_dir = os.path.join(root, 'nodes')
+        if os.path.isdir(nodes_dir):
+            n = sum(1 for _ in _node_io.iter_md_files(nodes_dir))
+            print('[doctor] OK   nodes: %d' % n)
+        else:
+            print('[doctor] WARN nodes/ not found (run spine init)')
 
     try:
         import fastmcp
@@ -217,17 +220,25 @@ SCRIPT_MAP = {
 }
 
 
-def main():
-    if len(sys.argv) < 2:
-        print('usage: spine <init|index|wander|preflight|critic|mcp|doctor|audit|crosslink|hook|daemon|benchmark|embed> [args]')
-        return
+USAGE = 'usage: spine <init|index|wander|preflight|critic|mcp|doctor|audit|crosslink|hook|daemon|benchmark|embed> [args]'
 
-    cmd = sys.argv[1]
-    rest = sys.argv[2:]
+
+def main(argv=None):
+    args = sys.argv[1:] if argv is None else argv
+    if not args:
+        print(USAGE, file=sys.stderr)
+        sys.exit(2)
+
+    cmd = args[0]
+    rest = args[1:]
+
+    if cmd in ('-h', '--help'):
+        print(USAGE)
+        sys.exit(0)
 
     if cmd in ('--version', '-V'):
         print('spine %s' % _version())
-        return
+        sys.exit(0)
 
     if cmd == 'init':
         p = argparse.ArgumentParser(prog='spine init')
@@ -252,9 +263,9 @@ def main():
 
     script = SCRIPT_MAP.get(cmd)
     if not script:
-        print('unknown command: %s' % cmd)
-        print('usage: spine <init|index|wander|preflight|critic|mcp|doctor|audit|crosslink|hook|daemon|benchmark|embed> [args]')
-        return
+        print('unknown command: %s' % cmd, file=sys.stderr)
+        print(USAGE, file=sys.stderr)
+        sys.exit(2)
 
     env = dict(os.environ)
     env['PYTHONPATH'] = BASE + os.pathsep + env.get('PYTHONPATH', '')

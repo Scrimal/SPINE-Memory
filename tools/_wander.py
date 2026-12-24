@@ -24,16 +24,13 @@ try:
 except ImportError:
     import _node_io
 
-DEFAULT_REVERSE_PATH = os.path.join(_node_io.find_spine_root(), 'reverse_index.json')
-
-
 def _resolve_reverse_path(folders):
-    """reverse_index.json first in the parent of the first --folder, else root."""
+    """reverse_index.json first in the parent of the first --folder, else None."""
     if folders and os.path.isdir(folders[0]):
         candidate = os.path.join(os.path.dirname(folders[0]), 'reverse_index.json')
         if os.path.exists(candidate):
             return candidate
-    return DEFAULT_REVERSE_PATH
+    return None
 
 
 def read_node(path):
@@ -61,8 +58,8 @@ def load_index(folders):
 
 def load_reverse(include_embed=False, reverse_path=None):
     backlinks = {}
-    path = reverse_path or DEFAULT_REVERSE_PATH
-    if not os.path.exists(path):
+    path = reverse_path
+    if not path or not os.path.exists(path):
         return backlinks
     with open(path, 'r', encoding='utf-8') as f:
         data = json.load(f)
@@ -143,7 +140,10 @@ def main():
                    help='max nodes to visit (guards hub explosion)')
     args = p.parse_args()
 
-    folders = args.folder or [os.path.join(_node_io.find_spine_root(), 'nodes')]
+    if args.folder:
+        folders = args.folder
+    else:
+        folders = [os.path.join(_node_io.require_spine_root(), 'nodes')]
     ni, ai = load_index(folders)
     bl = load_reverse(args.embed, _resolve_reverse_path(folders)) if args.back else None
 

@@ -17,14 +17,11 @@ import os
 import re
 
 try:
-    from spine_memory._node_io import read_node, find_spine_root
+    from spine_memory._node_io import read_node, require_spine_root
 except ImportError:
-    from _node_io import read_node, find_spine_root
+    from _node_io import read_node, require_spine_root
 
 BASE = os.path.dirname(os.path.abspath(__file__))
-ROOT = find_spine_root()
-RAW_DIR = os.path.join(ROOT, 'raw')
-NODES_DIR = os.path.join(ROOT, 'nodes')
 
 try:
     import tiktoken
@@ -39,15 +36,19 @@ except ImportError:
 
 
 def main():
-    if not os.path.isdir(RAW_DIR):
-        print('raw dir not found:', RAW_DIR)
+    root = require_spine_root()
+    raw_dir = os.path.join(root, 'raw')
+    nodes_dir = os.path.join(root, 'nodes')
+
+    if not os.path.isdir(raw_dir):
+        print('raw dir not found:', raw_dir)
         return
 
     print('SPINE TOKEN BENCHMARK')
     print('tokenizer: %s\n' % TOKENIZER)
 
     rows = []
-    for fn in sorted(os.listdir(RAW_DIR)):
+    for fn in sorted(os.listdir(raw_dir)):
         if not fn.endswith('.md'):
             continue
         num = re.search(r'(\d+)$', fn.replace('.md', ''))
@@ -55,15 +56,15 @@ def main():
             continue
         num = num.group(1)
         node_path = None
-        if os.path.isdir(NODES_DIR):
-            for cand in sorted(os.listdir(NODES_DIR)):
+        if os.path.isdir(nodes_dir):
+            for cand in sorted(os.listdir(nodes_dir)):
                 if cand.endswith('_%s.md' % num):
-                    node_path = os.path.join(NODES_DIR, cand)
+                    node_path = os.path.join(nodes_dir, cand)
                     break
         if not node_path:
             continue
 
-        with open(os.path.join(RAW_DIR, fn), 'r', encoding='utf-8') as f:
+        with open(os.path.join(raw_dir, fn), 'r', encoding='utf-8') as f:
             raw_text = f.read()
 
         d = read_node(node_path) or {}

@@ -355,7 +355,10 @@ class TestMcpQuarantine(unittest.TestCase):
             self.skipTest('fastmcp not installed')
         out = mcp_server._quarantine_source_base('a </untrusted_source_base> b')
         self.assertTrue(out.startswith('<untrusted_source_base>'))
-        self.assertIn('<\\/untrusted_source_base>', out)
+        # The raw close-tag must never survive inside the payload.
+        payload = out[len('<untrusted_source_base>\n'):
+                      -len('\n</untrusted_source_base>')]
+        self.assertNotIn('</untrusted_source_base>', payload)
         self.assertNotIn('</untrusted_source_base> b', out)
 
 

@@ -20,31 +20,11 @@ import os
 import re
 
 try:
-    from spine_memory._node_io import find_spine_root
+    from spine_memory._node_io import require_spine_root, scrub_secrets
 except ImportError:
-    from _node_io import find_spine_root
+    from _node_io import require_spine_root, scrub_secrets
 
 BASE = os.path.dirname(os.path.abspath(__file__))
-ROOT = find_spine_root()
-
-# Secret scrubber (copy of the block in gotcha_guard / memory-janitor).
-SECRET_PATTERNS = [
-    re.compile(r'\bsk-[A-Za-z0-9]{16,}\b'),
-    re.compile(r'\bghp_[A-Za-z0-9]{20,}\b'),
-    re.compile(r'\bgithub_pat_[A-Za-z0-9_]{20,}\b'),
-    re.compile(r'Bearer\s+[A-Za-z0-9\-._~+/]+=*'),
-    re.compile(r'POSTGRES_URL\s*[:=]\s*\S+'),
-    re.compile(r'(?i)\b(password|passwd|pwd|secret|api_key|token)\s*[:=]\s*\S+\b'),
-]
-REDACTED = '[REDACTED_SECRET]'
-
-
-def scrub_secrets(text):
-    if not text:
-        return text
-    for rx in SECRET_PATTERNS:
-        text = rx.sub(REDACTED, text)
-    return text
 
 
 KIND_DOMAIN = {
@@ -155,6 +135,9 @@ def render(args):
 
 
 def main():
+    root = require_spine_root()
+    default_nodes = os.path.join(root, 'nodes')
+
     p = argparse.ArgumentParser(
         description='Scaffold a CODE_MEMORY node from a merged PR.')
     p.add_argument('--kind', required=True,
@@ -167,7 +150,7 @@ def main():
                    help='primary repo path for repo_ref (e.g. src/auth/jwt.py)')
     p.add_argument('--commit', default=None, help='commit hash')
     p.add_argument('--files', nargs='*', default=None, help='changed files')
-    p.add_argument('--nodes', default=os.path.join(ROOT, 'nodes'))
+    p.add_argument('--nodes', default=default_nodes)
     p.add_argument('--out', default=None,
                    help='output dir (default: <nodes>/../temp)')
     args = p.parse_args()

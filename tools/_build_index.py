@@ -27,10 +27,6 @@ try:
 except ImportError:
     import _node_io
 
-NODES_DIR = os.path.join(_node_io.find_spine_root(), 'nodes')
-ANCHOR_DUMP = os.path.join(_node_io.find_spine_root(), 'anchors', 'anchor_dump.json')
-REVERSE_INDEX = os.path.join(_node_io.find_spine_root(), 'reverse_index.json')
-
 
 def read_node(path):
     """Read a node via the canonical _node_io parser.
@@ -120,27 +116,32 @@ def main():
                    help='also drop anchors with no remaining nodes')
     args = p.parse_args()
 
-    cache_path = os.path.join(_node_io.find_spine_root(), "cache.json")
+    root = _node_io.require_spine_root()
+    nodes_dir = os.path.join(root, 'nodes')
+    anchor_dump = os.path.join(root, 'anchors', 'anchor_dump.json')
+    reverse_index = os.path.join(root, 'reverse_index.json')
+    cache_path = os.path.join(root, "cache.json")
+
     cache = _load_cache(cache_path)
     files = {}
-    if os.path.isdir(NODES_DIR):
-        for path in _node_io.iter_md_files(NODES_DIR):
-            rel = os.path.relpath(path, NODES_DIR).replace("\\", "/")
+    if os.path.isdir(nodes_dir):
+        for path in _node_io.iter_md_files(nodes_dir):
+            rel = os.path.relpath(path, nodes_dir).replace("\\", "/")
             try:
                 files[rel] = _fingerprint(path)
             except OSError:
                 continue
 
     # Fast path: inputs unchanged and the index already exists -> no rebuild.
-    if cache.get("files") == files and os.path.exists(REVERSE_INDEX):
+    if cache.get("files") == files and os.path.exists(reverse_index):
         print("reverse_index.json: unchanged (%d files, cache hit)" % len(files))
         return
 
     forward, embed_forward, anchor_nodes, code_index = {}, {}, {}, {}
     seen_ids = {}
-    if os.path.isdir(NODES_DIR):
-        for path in _node_io.iter_md_files(NODES_DIR):
-            rel = os.path.relpath(path, NODES_DIR).replace("\\", "/")
+    if os.path.isdir(nodes_dir):
+        for path in _node_io.iter_md_files(nodes_dir):
+            rel = os.path.relpath(path, nodes_dir).replace("\\", "/")
             nid, sem, embed, anchors, code_refs = read_node(path)
             if nid is None:
                 continue
@@ -164,7 +165,7 @@ def main():
     reverse = invert(forward)
     embed_reverse = invert(embed_forward)
 
-    _atomic_write_json(REVERSE_INDEX, {
+    _atomic_write_json(reverse_index, {
         'forward': forward,
         'reverse': reverse,
         'embed_forward': embed_forward,
@@ -176,9 +177,9 @@ def main():
     # Empty keys are kept unless --prune-anchors asks for a clean sweep.
     live_ids = set(forward.keys())
     canon = {}
-    if os.path.exists(ANCHOR_DUMP):
+    if os.path.exists(anchor_dump):
         try:
-            with open(ANCHOR_DUMP, 'r', encoding='utf-8') as f:
+            with open(anchor_dump, 'r', encoding='utf-8') as f:
                 canon = json.load(f)
         except (OSError, ValueError):
             canon = {}
@@ -194,7 +195,7 @@ def main():
     if args.prune_anchors:
         canon = {a: nids for a, nids in canon.items() if nids}
 
-    _atomic_write_json(ANCHOR_DUMP, canon)
+    _atomic_write_json(anchor_dump, canon)
 
     cache["files"] = files
     _atomic_write_json(cache_path, cache)

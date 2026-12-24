@@ -16,9 +16,9 @@ import json
 import os
 
 try:
-    from spine_memory._node_io import find_spine_root
+    from spine_memory._node_io import require_spine_root
 except ImportError:
-    from _node_io import find_spine_root
+    from _node_io import require_spine_root
 
 
 def inject_embed_links(content, links):
@@ -54,7 +54,7 @@ def main():
     p.add_argument('--input', required=True, help='path to embed links JSON')
     p.add_argument('--folder', default=None, help='folder with nodes')
     args = p.parse_args()
-    folder = args.folder or os.path.join(find_spine_root(), 'nodes')
+    folder = args.folder or os.path.join(require_spine_root(), 'nodes')
 
     with open(args.input, 'r', encoding='utf-8') as f:
         data = json.load(f)

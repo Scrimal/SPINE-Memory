@@ -40,7 +40,7 @@ def read_node(path, raw_folder):
                 'num_id': '', 'domain': '', 'hub': '',
                 'issues': ['[NO_YAML]'], 'anchors': [], 'vectors': 0,
                 'sem_links': 0, 'impulse': 0, 'summary': 0,
-                'cleaned': 0, 'source': 0, 'src_pct': 0}
+                'cleaned': 0, 'source': 0, 'src_pct': None}
 
     with open(path, 'r', encoding='utf-8', errors='replace') as f:
         content = f.read()
@@ -136,9 +136,9 @@ def read_node(path, raw_folder):
             if src_pct < MIN_SOURCE_RETENTION * 100:
                 result['issues'].append('SRC_RAW:%d%%' % int(src_pct))
         else:
-            result['src_pct'] = 0
+            result['src_pct'] = None
     else:
-        result['src_pct'] = 0
+        result['src_pct'] = None
 
     return result
 
@@ -151,8 +151,8 @@ def main():
     args = parser.parse_args()
 
     if not os.path.exists(args.nodes):
-        print('NOT FOUND:', args.nodes)
-        return
+        print('NOT FOUND:', args.nodes, file=sys.stderr)
+        sys.exit(1)
 
     nodes = []
     all_anchors = defaultdict(list)
@@ -205,7 +205,7 @@ def main():
         tag = 'ISS' if d['issues'] else ('WARN' if d.get('warnings') else 'OK')
         extra = ' i:%d s:%d c:%d src:%d s%%:%d a:%d' % (
             d.get('impulse', 0), d.get('summary', 0), d.get('cleaned', 0),
-            d.get('source', 0), d.get('src_pct', 0), d.get('shared_anchors', 0))
+            d.get('source', 0), (d.get('src_pct') or 0), d.get('shared_anchors', 0))
         flags = (', '.join(d['issues'][:5]) if d['issues']
                  else (', '.join(d.get('warnings', [])[:3]) or '-'))
         lines.append('%-4s | %-14s | %-4s | %s%s' % (
@@ -233,23 +233,33 @@ def main():
         bar = '*' * min(count // 2, 40)
         lines.append('%-20s %3d (%2d%%) %s' % (issue[:20], count, pct, bar))
 
+    src_pcts = []
+    avg_srcpct = 0.0
     if nodes:
         avg_imp = sum(d['impulse'] for d in nodes) / len(nodes)
         avg_sum = sum(d['summary'] for d in nodes) / len(nodes)
         avg_cln = sum(d['cleaned'] for d in nodes) / len(nodes)
         avg_src = sum(d['source'] for d in nodes) / len(nodes)
-        avg_srcpct = sum(d['src_pct'] for d in nodes) / len(nodes)
+        src_pcts = [d['src_pct'] for d in nodes if d.get('src_pct') is not None]
+        avg_srcpct = sum(src_pcts) / len(src_pcts) if src_pcts else 0.0
+        skipped = len(nodes) - len(src_pcts)
         lines.append('')
         lines.append('AVERAGES (%d nodes)' % len(nodes))
         lines.append('IMPULSE: %.1f (lim 2) | SUMMARY: %.1f (lim 5) | CLEANED: %.1f' % (avg_imp, avg_sum, avg_cln))
-        lines.append('SOURCE: %.1f lines | SRC/RAW: %.0f%% (min %d%%)' % (
-            avg_src, avg_srcpct, int(MIN_SOURCE_RETENTION * 100)))
+        lines.append('SOURCE: %.1f lines | SRC/RAW: %.0f%% (min %d%%, %d skipped)' % (
+            avg_src, avg_srcpct, int(MIN_SOURCE_RETENTION * 100), skipped))
 
     report = '\n'.join(lines)
     with open(args.report, 'w', encoding='utf-8') as f:
         f.write(report)
     print(report[:3500])
     print('\nFull report: ' + args.report)
+
+    # A measured retention below the minimum must fail the command, not print
+    # 'success' (feedback #4).
+    if src_pcts and avg_srcpct < MIN_SOURCE_RETENTION * 100:
+        sys.exit(1)
+    sys.exit(0)
 
 
 if __name__ == '__main__':

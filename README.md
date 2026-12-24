@@ -12,9 +12,8 @@
 that gives LLM agents persistent, scalable, low-latency long-term memory without
 heavy vector-database overhead.
 
-Battle-tested on a real-world personal knowledge graph of **624 structured memory
-nodes (~2.6M+ chars indexed)** and **460+ typed semantic links**, with schema
-integrity enforced by deterministic, zero-token CI checks.
+A demo corpus of **6 structured memory nodes** exercises the full format, with
+schema integrity enforced by deterministic, stdlib-only CI checks.
 
 > Your IDE remembers **WHAT** is in the file. SPINE remembers **WHY** it's there — with receipts.
 
@@ -27,11 +26,10 @@ to "clean it up". It runs `git blame`, finds the commit, then asks SPINE. SPINE
 returns a post-mortem node: *"2026-03 rate-limit incident — the API returns 429
 if we retry faster than 200 ms."* The agent leaves the line alone. No 3 AM page.
 
-**Long-horizon agent.** An agent running 500+ sessions across months, with 2.6M+
-chars of accumulated context, needs a decision from three months ago. It walks
-the funnel — `impulse` (2 lines) → `summary` (5 sentences) → `cleaned_data` →
-`source_base` — spending ~60 tokens on the first hop instead of loading the whole
-corpus. Marginal cost: **~$0.01/node**.
+**Long-horizon agent.** An agent running many sessions across months needs a
+decision from three months ago. It walks the funnel — `impulse` (2 lines) →
+`summary` (5 sentences) → `cleaned_data` → `source_base` — loading a short
+summary first instead of the whole corpus.
 
 ---
 
@@ -79,14 +77,14 @@ biological neural organization:
    - **Precision context** — load artifact-free **cleaned data**.
    - **Lossless basement** — preserve the untouched original in **source_base**
      (≥70% byte ratio) for forensic drill-down and future LoRA/QLoRA fine-tuning.
-3. **Multi-dimensional navigation & Hebbian salience.**
+3. **Multi-dimensional navigation & salience.**
    - Chronological chains: `roots` → `after` with typed relations
      (`:continuation`, `:genesis`, `:contrast`, …).
    - Typed `semantic_links` + a compiled `reverse_index.json` for bidirectional
      traversal without mutating existing YAML.
-   - `strategic_weight` (0.0–1.0), `access_count`, `last_accessed` keep active
-     memories hot while dormant ones cool without dead links.
-4. **Zero-token deterministic guardrails.** `_critic_check.py` and
+   - `strategic_weight` (0.0–1.0) and `last_accessed` keep active memories hot
+     while dormant ones cool over time without dead links.
+4. **Deterministic guardrails.** `_critic_check.py` and
    `_quality_audit.py` enforce structure, length caps (`IMPULSE <= 2 lines`,
    `SUMMARY <= 5 sentences`), anchor canon compliance, and `SOURCE_BASE >= 70%`
    byte retention via instant bash/Python checks — no LLM-vs-LLM critic loops.
@@ -123,11 +121,8 @@ Dev tools:
 
 | Metric | Value |
 | :--- | :--- |
-| Production graph scale | 624 nodes (~2.6M+ chars indexed) |
-| Typed semantic links | 460+ edges |
-| Embedding links | 1496 (top-5, threshold 0.88) |
-| YAML validity — production | 100% (624/624), enforced by `critic_check` |
-| YAML validity — demo corpus | 100% (6/6 PASS) |
+| Demo corpus | 6 nodes (KEDR_001..006) |
+| YAML validity — demo | 100% (6/6 PASS), enforced by `critic_check` |
 | Chunk granularity | ~5,000 chars |
 | Retrieval strategy | progressive disclosure |
 
@@ -145,7 +140,7 @@ read it with your own eyes. No black box, no "trust me, the vector said so".
 ```mermaid
 flowchart LR
     A[Raw Chunk] --> B[Temp Staging]
-    B --> C{Zero-Token Critic}
+    B --> C{Critic}
     C -- PASS --> D[Atomic Commit]
     C -- FAIL --> B
     D --> E[Context Compaction<br/>every 5 nodes]
@@ -159,10 +154,8 @@ sentence terminator) without looping in self-criticism, and only then atomically
 commits the valid node into the production graph. Every 5 nodes the heavy
 context is compacted into lightweight snapshots.
 
-This staging discipline enables ingesting **40+ raw nodes in a row (500k+
-tokens)** in a single session without degradation, at a marginal cost of
-**~$0.01/node** (deterministic validation is token-free; only the final write
-consumes model tokens).
+This staging discipline keeps validation deterministic: the only model tokens
+spent are on the final write, never on quality checks.
 
 ---
 

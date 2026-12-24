@@ -32,10 +32,6 @@ try:
 except ImportError:
     import _node_io
 
-ROOT = _node_io.find_spine_root()
-DEFAULT_NODES = os.path.join(ROOT, 'nodes')
-DEFAULT_THOUGHTS = os.path.join(ROOT, 'thoughts')
-
 STOPWORDS_RU = set(
     'в на как что и для с по от из о при до не но а у за к или это он она они '
     'мы вы ты мне нас тебе чем кто чего где когда почему зачем какой какая '
@@ -185,10 +181,14 @@ def answer_question(question, nodes):
 
 
 def main():
+    root = _node_io.require_spine_root()
+    default_nodes = os.path.join(root, 'nodes')
+    default_thoughts = os.path.join(root, 'thoughts')
+
     p = argparse.ArgumentParser()
     p.add_argument('--folder', action='append', default=None,
                    help='folder with nodes (repeatable)')
-    p.add_argument('--thoughts-dir', default=DEFAULT_THOUGHTS)
+    p.add_argument('--thoughts-dir', default=default_thoughts)
     p.add_argument('--todo-file', default=None,
                    help='optional file with open tasks (for the "You" loop)')
     p.add_argument('--top', type=int, default=5)
@@ -199,7 +199,7 @@ def main():
     args = p.parse_args()
 
     now = time.time()
-    folders = args.folder or [DEFAULT_NODES]
+    folders = args.folder or [default_nodes]
     nodes = load_all(folders)
     met = audit(nodes, args.repo)
     question, inbox_stat = read_inbox(args.thoughts_dir)
