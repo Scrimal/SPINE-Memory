@@ -213,8 +213,8 @@ so that raw or invalid nodes never pollute the production graph:
    terminator) without looping in self-criticism.
 4. **Atomic Commit** — only a valid node enters the graph.
 5. **Context Compaction** — every 5 nodes the heavy context is compacted into
-   lightweight snapshots (impulse/summary), sustaining **40+ nodes (500k+
-   tokens) per session** without degradation at **~$0.01/node**.
+   lightweight snapshots (impulse/summary). Token savings are not yet
+   measured — see the measurement plan in README.
 
 ---
 
@@ -224,7 +224,7 @@ All utilities live in `tools/` and run from the repository root.
 
 | Tool | Purpose |
 |------|---------|
-| `_critic_check.py` | auto-audit: impulse ≤2 lines, summary ≤7 sentences, source_base ≥70%, vectors with `#` |
+| `_critic_check.py` | auto-audit: impulse ≤2 lines, summary ≤5 sentences, source_base ≥70%, vectors with `#` |
 | `_check_anchors.py` | anchor validation against `anchors/anchor_dump.json` |
 | `_crosslink.py` | smart links: constellations + anchor overlap (≥2), per-node limit |
 | `_wander.py` | graph traversal via forward and backlinks |
@@ -245,7 +245,7 @@ python tools/_wander.py --from KEDR_001 --hops 2 --folder nodes
 A node is valid when:
 
 - IMPULSE ≤ 2 lines;
-- SUMMARY ≤ 5 sentences (tolerance up to 7 in the legacy dot counter);
+- SUMMARY ≤ 5 sentences;
 - SOURCE_BASE ≥ 70% of the raw chunk by bytes;
 - search_anchors: 3–5 items, snake_case, no duplicates;
 - vectors: each with a `#` comment;
@@ -262,8 +262,9 @@ A node is valid when:
 | ~1,000 nodes | constellations + reverse index, hot/cold priorities |
 | ~10,000 nodes | embedding axes (semantic gravity), autonomous walker daemon |
 
-Access frequency raises a node's «brightness» (Hebbian learning); dormant nodes
-cool down. Implemented via `access_count` / `last_accessed` fields.
+Hot nodes stand out via `strategic_weight`; nodes that go unaccessed cool
+down through temporal decay (`night_daemon`). There is no access counter
+(Hebbian) in the core — a deliberate limitation, not a promise.
 
 ---
 
