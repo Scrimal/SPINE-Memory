@@ -19,6 +19,7 @@ BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(BASE, 'tools'))
 
 import _check_anchors      # noqa: E402
+import _critic_check       # noqa: E402
 import _crosslink          # noqa: E402
 import _git_hook           # noqa: E402
 import _node_io            # noqa: E402
@@ -330,6 +331,76 @@ class TestQualityAudit(unittest.TestCase):
             p = write_node(os.path.join(d, 'nodes'), 'A', domain='')
             data = _quality_audit.read_node(p, '/nonexistent/raw')
             self.assertIn('[NO_DOMAIN]', data['issues'])
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+    def test_summary_over_5_is_issue(self):
+        # Methodology + critic agree on <=5; a 6-sentence summary must FAIL,
+        # not be silently tolerated as a WARN (feedback #2).
+        d = tempfile.mkdtemp()
+        try:
+            summary = ' '.join(['S%d.' % i for i in range(1, 7)])
+            p = write_node(os.path.join(d, 'nodes'), 'A', summary=summary)
+            data = _quality_audit.read_node(p, '/nonexistent/raw')
+            self.assertTrue(any(i.startswith('SUMMARY:') for i in data['issues']))
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+    def test_summary_within_limit_is_clean(self):
+        d = tempfile.mkdtemp()
+        try:
+            p = write_node(os.path.join(d, 'nodes'), 'A', summary='One. Two. Three.')
+            data = _quality_audit.read_node(p, '/nonexistent/raw')
+            self.assertFalse(any(i.startswith('SUMMARY:') for i in data['issues']))
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+
+class TestCriticRecursive(unittest.TestCase):
+    def test_critic_walks_subfolders(self):
+        # The critic must see nodes in subfolders (methodology §4.3 says the
+        # compile is recursive); a flat os.listdir used to silently skip them.
+        d = tempfile.mkdtemp()
+        try:
+            nodes = os.path.join(d, 'nodes')
+            write_node(nodes, 'A')
+            write_node(os.path.join(nodes, 'sub'), 'B')
+            raw = os.path.join(d, 'raw')
+            os.makedirs(raw)
+            dump = os.path.join(d, 'anchors.json')
+            with open(dump, 'w') as f:
+                json.dump({}, f)
+            buf = StringIO()
+            with mock.patch.object(sys, 'argv', ['critic', nodes, raw, dump, '--json']):
+                with redirect_stdout(buf):
+                    try:
+                        _critic_check.main()
+                    except SystemExit:
+                        pass
+            out = json.loads(buf.getvalue())
+            self.assertEqual(out['total'], 2)
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+
+class TestQualityAuditExit(unittest.TestCase):
+    def test_exit_1_on_issue(self):
+        # An audit that finds violations must exit nonzero, not print
+        # 'success' (feedback #4).
+        d = tempfile.mkdtemp()
+        try:
+            nodes = os.path.join(d, 'nodes')
+            write_node(nodes, 'A', domain='')  # no domain/hub/vectors/sem/chrono
+            raw = os.path.join(d, 'raw')
+            os.makedirs(raw)
+            buf = StringIO()
+            with mock.patch.object(sys, 'argv',
+                                   ['audit', '--nodes', nodes, '--raw', raw,
+                                    '--report', os.path.join(d, 'report.txt')]):
+                with redirect_stdout(buf):
+                    with self.assertRaises(SystemExit) as cm:
+                        _quality_audit.main()
+            self.assertNotEqual(cm.exception.code, 0)
         finally:
             shutil.rmtree(d, ignore_errors=True)
 

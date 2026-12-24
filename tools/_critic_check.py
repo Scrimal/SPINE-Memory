@@ -172,10 +172,11 @@ def main():
     if not os.path.isdir(args.nodes_dir):
         print('ERROR: nodes dir not found: %s' % args.nodes_dir, file=sys.stderr)
         sys.exit(1)
-    for fn in sorted(os.listdir(args.nodes_dir)):
-        if fn.endswith('.md') and not fn.startswith('_'):
-            results.append(check_node(
-                os.path.join(args.nodes_dir, fn), args.raw_dir, canon))
+    # Recursive walk — the index builder and quality audit are recursive
+    # (methodology §4.3); a flat os.listdir here silently skipped nodes in
+    # subfolders, so the critic said PASS over graphs it never inspected.
+    for path in _node_io.iter_md_files(args.nodes_dir):
+        results.append(check_node(path, args.raw_dir, canon))
 
     passed = [r for r in results if not r['fails']]
     failed = [r for r in results if r['fails']]

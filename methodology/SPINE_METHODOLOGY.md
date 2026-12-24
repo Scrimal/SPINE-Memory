@@ -243,7 +243,7 @@ python tools/_wander.py --from KEDR_001 --hops 2 --folder nodes
 Узел считается валидным, если:
 
 - IMPULSE ≤ 2 строк;
-- SUMMARY ≤ 5 предложений (допуск до 7 в legacy-счётчике точек);
+- SUMMARY ≤ 5 предложений;
 - SOURCE_BASE ≥ 70% от исходного чанка по байтам;
 - search_anchors: 3–5 шт, snake_case, без дубликатов;
 - vectors: каждый с `#`-комментарием;

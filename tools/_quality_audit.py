@@ -86,11 +86,11 @@ def read_node(path, raw_folder):
     sum_sent = _node_io.sentence_counter(d['summary'])
     sum_lines = count_lines(d['summary'])
     result['summary'] = sum_sent
-    # Aligned with the critic: >7 is a hard FAIL; 6-7 is tolerated (WARN).
-    if sum_sent > 7:
+    # Methodology says <=5. The critic enforces 5; the audit must agree
+    # (feedback #2: the 7-token legacy allowance died with the sentence-counter
+    # fix that now counts list items).
+    if sum_sent > 5:
         result['issues'].append('SUMMARY:%d' % sum_sent)
-    elif sum_sent > 5:
-        result['warnings'].append('SUMMARY:%d' % sum_sent)
 
     cln_lines = count_lines(d['cleaned_data'])
     result['cleaned'] = cln_lines
@@ -255,9 +255,9 @@ def main():
     print(report[:3500])
     print('\nFull report: ' + args.report)
 
-    # A measured retention below the minimum must fail the command, not print
-    # 'success' (feedback #4).
-    if src_pcts and avg_srcpct < MIN_SOURCE_RETENTION * 100:
+    # Any measured violation must fail the command, not print 'success'
+    # (feedback #4: an audit that reports a breach and exits 0 proves nothing).
+    if (total - clean) > 0:
         sys.exit(1)
     sys.exit(0)
 
