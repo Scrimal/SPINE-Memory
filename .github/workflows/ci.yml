@@ -60,7 +60,7 @@ jobs:
           cd "$d"
           spine init --preset dev
           spine index
-          spine critic nodes raw anchors/anchor_dump.json
+          spine critic .spine/nodes .spine/raw .spine/anchors/anchor_dump.json
           python -c "from importlib.resources import files; p = files('spine_memory').joinpath('SPINE_METHODOLOGY_EN.md'); assert p.is_file(), 'methodology missing'; print('methodology OK')"
 
       - name: Token benchmark

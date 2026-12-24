@@ -3,7 +3,6 @@
 > Read this in: [English](README.md) · [Русский](README_RU.md)
 
 ![CI](https://github.com/Scrimal/SPINE-Memory/actions/workflows/ci.yml/badge.svg)
-[![PyPkgScore](https://www.pypkgscore.com/badge/spine-memory.svg)](https://www.pypkgscore.com/p/spine-memory/)
 ![PyPI](https://img.shields.io/pypi/v/spine-memory.svg)
 ![Python](https://img.shields.io/pypi/pyversions/spine-memory.svg)
 ![License](https://img.shields.io/github/license/Scrimal/SPINE-Memory.svg)
