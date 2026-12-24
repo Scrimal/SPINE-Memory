@@ -507,6 +507,7 @@ def read_node(path):
         'created': fm.get('created'),
         'updated': fm.get('updated'),
         'last_accessed': fm.get('last_accessed'),
+        'last_verified': fm.get('last_verified'),
         # dev-overlay fields (CODE_MEMORY preset) — generic frontmatter pass-through
         'kind': fm.get('kind'),
         'status': fm.get('status'),

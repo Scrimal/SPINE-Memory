@@ -116,6 +116,7 @@ def audit(nodes, repo=None):
         'no_anchors': [],
         'dead_links': [],
         'stale_code_refs': [],
+        'drifted_code_refs': [],
     }
     roots = defaultdict(list)
     incoming = set()
@@ -140,8 +141,13 @@ def audit(nodes, repo=None):
             for ref in nd['code_refs']:
                 # maxsplit=1 keeps C++ methods: 'file.cpp::Class::method' -> 'file.cpp'.
                 p = ref.split('::', 1)[0].split('@', 1)[0].strip()
-                if p and not os.path.exists(os.path.join(repo, p)):
+                full = os.path.join(repo, p)
+                if p and not os.path.exists(full):
                     metrics['stale_code_refs'].append('%s -> %s' % (nid, p))
+                elif p and os.path.getmtime(full) > nd['mtime']:
+                    # File changed AFTER the node was last written/verified —
+                    # the record may describe stale ground truth.
+                    metrics['drifted_code_refs'].append('%s -> %s' % (nid, p))
 
     metrics['no_incoming'] = sorted(
         nid for nid in all_ids if nid not in incoming and ID_RE.match(nid)
@@ -269,6 +275,7 @@ def main():
     lines.append('- без якорей (<3): %d' % len(met['no_anchors']))
     lines.append('- групп синонимов: %d' % len(met['anchor_synonyms']))
     lines.append('- протухших code_refs: %d' % len(met['stale_code_refs']))
+    lines.append('- дрейф code_refs (файл новее узла): %d' % len(met['drifted_code_refs']))
     lines.append('')
     recs = []
     if met['yaml_broken']:
@@ -287,6 +294,9 @@ def main():
         recs.append('слить %d групп синонимов в канон' % len(met['anchor_synonyms']))
     if met['stale_code_refs']:
         recs.append('обновить %d протухших ссылок на код' % len(met['stale_code_refs']))
+    if met['drifted_code_refs']:
+        recs.append('перепроверить %d узлов — файл кода менялся после записи'
+                    % len(met['drifted_code_refs']))
     lines.append('### Рекомендации')
     lines.extend('- %s' % r for r in recs) if recs else lines.append('- граф здоров')
 

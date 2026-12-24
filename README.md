@@ -82,8 +82,8 @@ biological neural organization:
      (`:continuation`, `:genesis`, `:contrast`, …).
    - Typed `semantic_links` + a compiled `reverse_index.json` for bidirectional
      traversal without mutating existing YAML.
-   - `strategic_weight` (0.0–1.0) and `last_accessed` keep active memories hot
-     while dormant ones cool over time without dead links.
+   - `strategic_weight` (0.0–1.0) marks salience; a temporal decay
+     (`night_daemon`) cools nodes that go unaccessed, without dead links.
 4. **Deterministic guardrails.** `_critic_check.py` and
    `_quality_audit.py` enforce structure, length caps (`IMPULSE <= 2 lines`,
    `SUMMARY <= 5 sentences`), anchor canon compliance, and `SOURCE_BASE >= 70%`
@@ -132,6 +132,10 @@ Dev tools:
 
 Memory is plain Markdown in Git — open it in Obsidian, `grep` it, `diff` it,
 read it with your own eyes. No black box, no "trust me, the vector said so".
+
+The agent writes memory directly into files; the server only reads. There is
+no version/hash check on write: two parallel sessions editing the same node
+can overwrite each other. Don't run two write sessions on one graph at once.
 
 ---
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Tests for MCP search (prefix/case/synonyms) and SOURCE_BASE quarantine.
+"""Tests for MCP search (words/text/synonyms, short description, overview)
+and SOURCE_BASE quarantine.
 
 Run: python -m unittest discover -s tests
 """
@@ -14,36 +15,68 @@ sys.path.insert(0, os.path.join(BASE, 'tools'))
 import mcp_server  # noqa: E402
 
 
-class TestSearchIndexes(unittest.TestCase):
-    def _make(self, anchors, synonyms=()):
-        ai, si = {}, {}
-        for a in anchors:
-            ai.setdefault(a, []).append('N1')
-        for s in synonyms:
-            si.setdefault(s, []).append('N1')
-        return ai, si
+def _node(nid, anchors=(), synonyms=(), impulse='', summary='', domain='',
+          tags=()):
+    return {
+        'id': nid, 'anchors': list(anchors), 'synonyms': list(synonyms),
+        'impulse': impulse, 'summary': summary, 'cleaned': '',
+        'domain': domain, 'tags': list(tags), 'path': '',
+    }
+
+
+def _search(nodes, queries):
+    node_index = {n['id']: n for n in nodes}
+    fts = mcp_server._build_fts(node_index)
+    return mcp_server._search(node_index, fts, queries)
+
+
+class TestSearch(unittest.TestCase):
+    HAIRBALL = _node(
+        'N1', anchors=['волосяной_ком'], synonyms=['hairball'],
+        impulse='Гризли теряет память и пересобирает архив',
+        summary='Архив перелинкован в волосяной ком.',
+        domain='Тайны_Груза', tags=['demo'])
 
     def test_prefix_match(self):
-        ai, si = self._make(['волосяной_ком'])
-        self.assertEqual(mcp_server._search_indexes('волося', ai, si), ['N1'])
+        self.assertEqual(set(_search([self.HAIRBALL], ['волося'])), {'N1'})
 
     def test_case_insensitive(self):
-        ai, si = self._make(['волосяной_ком'])
         self.assertEqual(
-            mcp_server._search_indexes('ВОЛОСЯНОЙ_КОМ', ai, si), ['N1'])
+            set(_search([self.HAIRBALL], ['ВОЛОСЯНОЙ_КОМ'])), {'N1'})
 
     def test_whitespace_tolerant(self):
-        ai, si = self._make(['волосяной_ком'])
         self.assertEqual(
-            mcp_server._search_indexes('  волосяной_ком  ', ai, si), ['N1'])
+            set(_search([self.HAIRBALL], ['  волосяной_ком  '])), {'N1'})
 
     def test_synonym_match(self):
-        ai, si = self._make(['hairball'], ['волосяной_ком'])
-        self.assertEqual(mcp_server._search_indexes('волосяной_ком', ai, si), ['N1'])
-        self.assertEqual(mcp_server._search_indexes('hairball', ai, si), ['N1'])
+        self.assertEqual(
+            set(_search([self.HAIRBALL], ['волосяной_ком'])), {'N1'})
+        self.assertEqual(set(_search([self.HAIRBALL], ['hairball'])), {'N1'})
+
+    def test_free_text_match(self):
+        # 'гризли' appears in the impulse, not in any anchor.
+        self.assertEqual(set(_search([self.HAIRBALL], ['гризли'])), {'N1'})
+
+    def test_id_and_domain_match(self):
+        self.assertEqual(set(_search([self.HAIRBALL], ['Тайны_Груза'])), {'N1'})
+        self.assertEqual(set(_search([self.HAIRBALL], ['N1'])), {'N1'})
+
+    def test_multiple_queries_merged(self):
+        other = _node('N2', anchors=['суфлёр_по_якорям'],
+                      impulse='Рецепторы видят то, что выбивается из фона')
+        self.assertEqual(
+            set(_search([self.HAIRBALL, other], ['гризли', 'рецепторы'])),
+            {'N1', 'N2'})
 
     def test_empty_query_returns_nothing(self):
-        self.assertEqual(mcp_server._search_indexes('   ', {}, {}), [])
+        self.assertEqual(_search([self.HAIRBALL], ['   ']), {})
+
+    def test_hit_has_short_description(self):
+        hit = mcp_server._hit(self.HAIRBALL)
+        self.assertEqual(hit['id'], 'N1')
+        self.assertEqual(hit['domain'], 'Тайны_Груза')
+        self.assertIn('Гризли', hit['impulse'])
+        self.assertIn('summary', hit)
 
 
 class TestQuarantine(unittest.TestCase):

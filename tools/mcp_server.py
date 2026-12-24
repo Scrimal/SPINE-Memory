@@ -24,8 +24,9 @@ Resources:
 import json
 import os
 import re
+import sqlite3
 import sys
-from collections import deque
+from collections import Counter, deque
 
 if sys.platform == 'win32':
     # line_buffering keeps JSON-RPC lines flushed immediately (clean MCP on Windows).
@@ -75,7 +76,7 @@ def read_node(path):
             'id': os.path.basename(path).replace('.md', ''),
             'anchors': [], 'synonyms': [], 'sem_links': [], 'embed_links': [],
             'impulse': '', 'summary': '', 'cleaned': '', 'impact': '',
-            'source_base': '',
+            'source_base': '', 'domain': '', 'tags': [], 'kind': None,
         }
     return {
         'path': path,
@@ -89,6 +90,9 @@ def read_node(path):
         'cleaned': d['cleaned_data'],
         'impact': d['impact'],
         'source_base': d['source_base'],
+        'domain': d.get('domain'),
+        'tags': d.get('tags') or [],
+        'kind': d.get('kind'),
     }
 
 
@@ -110,7 +114,8 @@ def _nodes_mtime_key(nodes_dir):
     return (count, max_mtime, total)
 
 
-_INDEX_CACHE = {'key': None, 'node_index': {}, 'anchor_index': {}, 'synonym_index': {}}
+_INDEX_CACHE = {'key': None, 'node_index': {}, 'anchor_index': {},
+                'synonym_index': {}, 'fts': None}
 
 
 def load_index():
@@ -122,12 +127,12 @@ def load_index():
     """
     root = _node_io.find_spine_root()
     if root is None:
-        return {}, {}, {}
+        return {}, {}, {}, None
     nodes_dir = os.path.join(root, 'nodes')
     key = _nodes_mtime_key(nodes_dir)
     if _INDEX_CACHE['key'] == key:
         return (_INDEX_CACHE['node_index'], _INDEX_CACHE['anchor_index'],
-                _INDEX_CACHE['synonym_index'])
+                _INDEX_CACHE['synonym_index'], _INDEX_CACHE['fts'])
 
     node_index, anchor_index, synonym_index = {}, {}, {}
     if os.path.isdir(nodes_dir):
@@ -143,7 +148,8 @@ def load_index():
     _INDEX_CACHE['node_index'] = node_index
     _INDEX_CACHE['anchor_index'] = anchor_index
     _INDEX_CACHE['synonym_index'] = synonym_index
-    return node_index, anchor_index, synonym_index
+    _INDEX_CACHE['fts'] = _build_fts(node_index)
+    return node_index, anchor_index, synonym_index, _INDEX_CACHE['fts']
 
 
 def load_reverse(include_embed=False):
@@ -170,17 +176,20 @@ mcp = FastMCP('spine-memory')
 
 
 @mcp.tool()
-def spine_list_nodes() -> list[str]:
-    """Return the ids of all SPINE nodes in the graph."""
-    node_index, _, _ = load_index()
-    return sorted(node_index.keys())
+def spine_list_nodes() -> list[dict]:
+    """Return every node with a short description (id, domain, impulse)."""
+    node_index, _, _, _ = load_index()
+    return sorted(
+        ({'id': d['id'], 'domain': d.get('domain'), 'impulse': d['impulse']}
+         for d in node_index.values()),
+        key=lambda x: x['id'])
 
 
 @mcp.tool()
 def spine_wander(start: str, hops: int = 2, include_embed: bool = False,
                  max_nodes: int = 25) -> list[dict]:
     """Walk the graph from a node (or anchor) and return impulse chain."""
-    node_index, anchor_index, _ = load_index()
+    node_index, anchor_index, _, _ = load_index()
 
     current = start
     starts = []
@@ -232,7 +241,7 @@ def _quarantine_source_base(text):
 @mcp.tool()
 def spine_read_node(node_id: str, layer: str = 'summary') -> str:
     """Read one layer of a node: impulse|summary|cleaned|impact|source_base."""
-    node_index, _, _ = load_index()
+    node_index, _, _, _ = load_index()
     data = node_index.get(node_id)
     if not data:
         return f'node not found: {node_id}'
@@ -248,28 +257,170 @@ def _normalize_query(q):
     return (q or '').strip().lower()
 
 
-def _search_indexes(query, anchor_index, synonym_index):
-    """Return sorted node ids whose anchors/synonyms prefix-match the query.
+def _searchable_text(data):
+    """Concatenate every searchable field of a node, lowercased.
 
-    Case-insensitive and whitespace-tolerant: 'волося' finds 'волосяной_ком'.
+    Lowercasing on the Python side makes matching case-insensitive for
+    Cyrillic too (FTS5 unicode61 folds only ASCII/Latin-1). Underscores in
+    snake_case anchors are split by the unicode61 tokenizer, so a prefix on
+    the first word still finds the full anchor.
     """
-    q = _normalize_query(query)
+    parts = [
+        data['id'],
+        ' '.join(data['anchors']),
+        ' '.join(data['synonyms']),
+        data['domain'] or '',
+        ' '.join(data['tags']),
+        data['impulse'],
+        data['summary'],
+        data['cleaned'],
+    ]
+    return ' '.join(p for p in parts if p).lower()
+
+
+def _fts_available():
+    """True when the bundled sqlite3 ships FTS5 (stdlib, zero deps)."""
+    try:
+        c = sqlite3.connect(':memory:')
+        c.execute('CREATE VIRTUAL TABLE t USING fts5(x)')
+        c.close()
+        return True
+    except sqlite3.OperationalError:
+        return False
+
+
+FTS_OK = _fts_available()
+
+
+def _build_fts(node_index):
+    """Build an in-memory FTS5 index over all searchable node text.
+
+    Returns a sqlite3 connection, or None when FTS5 is unavailable.
+    """
+    if not FTS_OK:
+        return None
+    conn = sqlite3.connect(':memory:')
+    conn.execute('CREATE VIRTUAL TABLE fts USING fts5(node_id UNINDEXED, text)')
+    conn.executemany(
+        'INSERT INTO fts(node_id, text) VALUES (?, ?)',
+        ((nid, _searchable_text(data)) for nid, data in node_index.items()))
+    return conn
+
+
+_TOKEN_RE = re.compile(r'[a-zа-яё0-9_]+')
+
+
+def _fts_query(q):
+    """Turn a free-text query into an FTS5 MATCH string.
+
+    Each word becomes a term; the last one gets a ``*`` (prefix) so partial
+    words and snake_case anchors match. Terms are AND-ed. Returns None when
+    the query has no searchable tokens.
+    """
+    q = _normalize_query(q)
+    if not q:
+        return None
+    tokens = [t.strip('_') for t in _TOKEN_RE.findall(q)]
+    tokens = [t for t in tokens if t]
+    if not tokens:
+        return None
+    return ' AND '.join(tokens[:-1] + [tokens[-1] + '*'])
+
+
+def _fts_search(fts, q):
+    """Return node ids matching ``q`` via FTS5, or [] when FTS5 is off."""
+    fq = _fts_query(q)
+    if not fq or fts is None:
+        return []
+    return [row[0] for row in
+            fts.execute('SELECT node_id FROM fts WHERE fts MATCH ? ORDER BY rank',
+                        (fq,))]
+
+
+def _substring_search(node_index, q):
+    """Fallback word/substring match for builds without FTS5."""
+    q = _normalize_query(q)
     if not q:
         return []
-    hits = set()
-    for idx in (anchor_index, synonym_index):
-        for key, nids in idx.items():
-            k = str(key).strip().lower()
-            if k == q or k.startswith(q):
-                hits.update(nids)
-    return sorted(hits)
+    return [nid for nid, data in node_index.items()
+            if q in _searchable_text(data)]
+
+
+def _search(node_index, fts, queries):
+    """Return {node_id: data} for every node matching any of ``queries``.
+
+    Word-based search over anchors, synonyms, id, domain, tags and text
+    (never semantic). Several words in one query are AND-ed; several queries
+    are merged (OR).
+    """
+    found = {}
+    for q in queries:
+        hits = (_fts_search(fts, q) if fts is not None
+                else _substring_search(node_index, q))
+        for nid in hits:
+            data = node_index.get(nid)
+            if data is not None:
+                found[nid] = data
+    return found
+
+
+def _hit(data):
+    """Short description of a node for search/list results."""
+    return {
+        'id': data['id'],
+        'domain': data.get('domain'),
+        'impulse': data['impulse'],
+        'summary': data['summary'],
+    }
 
 
 @mcp.tool()
-def spine_search_anchors(anchor: str) -> list[str]:
-    """Return node ids matching an anchor or synonym (case-insensitive prefix)."""
-    _, anchor_index, synonym_index = load_index()
-    return _search_indexes(anchor, anchor_index, synonym_index)
+def spine_search(queries: list[str]) -> list[dict]:
+    """Search nodes by words; return id + domain + impulse + summary.
+
+    Pass several queries in one call (they are OR-ed); several words inside
+    one query are AND-ed. Word-based, not semantic: if a phrasing misses,
+    add it as another query.
+    """
+    node_index, _, _, fts = load_index()
+    return [_hit(d) for d in _search(node_index, fts, queries).values()]
+
+
+@mcp.tool()
+def spine_search_anchors(anchor: str) -> list[dict]:
+    """Search one word/prefix; returns id + domain + impulse + summary.
+
+    Kept for backward compatibility — new clients should prefer spine_search.
+    """
+    node_index, _, _, fts = load_index()
+    return [_hit(d) for d in _search(node_index, fts, [anchor]).values()]
+
+
+@mcp.tool()
+def spine_overview() -> dict:
+    """Return the graph map: total nodes, counts by domain/kind/tag, top anchors.
+
+    Call once per session to see what the base actually contains, then pick
+    query words from the result.
+    """
+    node_index, _, _, _ = load_index()
+    domains, kinds, tags, anchors = Counter(), Counter(), Counter(), Counter()
+    for d in node_index.values():
+        if d.get('domain'):
+            domains[d['domain']] += 1
+        if d.get('kind'):
+            kinds[d['kind']] += 1
+        for t in d.get('tags', []):
+            tags[t] += 1
+        for a in d.get('anchors', []):
+            anchors[a] += 1
+    return {
+        'total': len(node_index),
+        'domains': domains.most_common(),
+        'kinds': kinds.most_common(),
+        'tags': tags.most_common(30),
+        'top_anchors': anchors.most_common(30),
+    }
 
 
 @mcp.tool()
@@ -294,7 +445,7 @@ def spine_for_file(filepath: str) -> list[dict]:
     for fp, nids in code_index.items():
         if _node_io.paths_match(fp, filepath):
             hits.update(nids)
-    node_index, _, _ = load_index()
+    node_index, _, _, _ = load_index()
     return [{'id': n, 'impulse': node_index.get(n, {}).get('impulse', '')}
             for n in sorted(hits)]
 
@@ -302,7 +453,7 @@ def spine_for_file(filepath: str) -> list[dict]:
 @mcp.resource('spine://nodes/{node_id}')
 def get_node(node_id: str) -> str:
     """Full markdown of a single node (SOURCE_BASE quarantined)."""
-    node_index, _, _ = load_index()
+    node_index, _, _, _ = load_index()
     data = node_index.get(node_id)
     if not data:
         return f'node not found: {node_id}'
