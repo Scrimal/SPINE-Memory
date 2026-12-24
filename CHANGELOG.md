@@ -4,6 +4,38 @@ All notable changes to SPINE-Memory are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.9] - 2026-12-24
+
+### Added
+
+- FTS5 word search engine in `mcp_server` (`spine_search` with multiple queries,
+  synonyms, short descriptions, `spine_overview`); stdlib `sqlite3` only.
+- `last_verified` field + `drifted_code_refs` in `night_daemon` (record vs code).
+- pi auto-show extension (`extensions/pi/spine-context.ts`) via shared
+  `spine preflight` command.
+- `docs/ARCHITECTURE.md` + MCP tools reference in README.
+- 65+ real coverage tests (node parser, every CLI `main()`, critic branches);
+  coverage 50% → 85%, tests 115 → 191.
+
+### Fixed
+
+- CLI exit codes: `--help`→0, no-args→2, unknown command→2.
+- `spine init` no longer overwrites user files without `--force`.
+- `find_spine_root` no longer falls back to site-packages.
+- Single canonical `SECRET_PATTERNS` in `_node_io` (+7 patterns, no false
+  `token =`/`password: str` matches).
+- Double-import (`site-packages` vs `tools`) in standalone scripts — one
+  canonical top-level `import _node_io`.
+- `SUMMARY` limit aligned to ≤5 in critic + audit + methodology.
+- CI packaging smoke uses `.spine/` paths (init puts files there).
+
+### Changed
+
+- README honesty: dropped `Hebbian`/`battle-tested`/`624`/`zero-token`/`$0.01`
+  (no measurement yet).
+- Embeddings documented as an **optional plugin** (external GPU worker
+  precomputes, `_embed_links.py` stores) — core stays stdlib-only.
+
 ## [0.2.8] - 2026-12-02
 
 ### Added

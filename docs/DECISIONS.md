@@ -8,7 +8,7 @@
 
 ---
 
-## v0.2.9 — 2026-12-24 (фидбек Гриши, движок)
+## v0.2.9 — 2026-12-24 (внешнее ревью, движок)
 
 ### double_import_canonical
 - Что:   standalone-скрипты tools/ переведены с `try: from spine_memory import _node_io except: import _node_io` на единый top-level `import _node_io` (10 файлов); cli.py/mcp_server.py остались пакетными
@@ -32,7 +32,7 @@
 
 ### fts5_search_engine
 - Что:   поиск в mcp_server переведён с prefix-match по якорям на единый FTS5-индекс (sqlite3 stdlib) по id+якорям+синонимам+домену+тегам+impulse+summary+cleaned; `spine_search(queries)` принимает список, `spine_list_nodes`/`spine_search_anchors` отдают краткое описание, добавлен `spine_overview()`
-- Почему: Гриша (фидбек Часть 2, зам. 1 + приёмы 1–3): поиск находил только точное/префикс по якорям, агент получал пустые ответы; поиск должен идти по тексту и возвращать суть, а не голый id
+- Почему: внешнее ревью (зам. 1 + приёмы 1–3): поиск находил только точное/префикс по якорям, агент получал пустые ответы; поиск должен идти по тексту и возвращать суть, а не голый id
 - Урок:  FTS5 unicode61 не сворачивает регистр кириллицы — lower() на Python при индексации и запросе; fallback substring, если FTS5 нет в сборке
 
 ### hebble_removed_honesty
