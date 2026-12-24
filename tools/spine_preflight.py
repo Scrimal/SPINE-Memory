@@ -22,10 +22,7 @@ if sys.platform == 'win32':
     sys.stdout.reconfigure(encoding='utf-8', errors='replace')
     sys.stderr.reconfigure(encoding='utf-8', errors='replace')
 
-try:
-    from spine_memory._node_io import read_node, find_spine_root, paths_match, iter_md_files
-except ImportError:
-    from _node_io import read_node, find_spine_root, paths_match, iter_md_files
+from _node_io import read_node, find_spine_root, paths_match, iter_md_files
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 

@@ -19,10 +19,7 @@ from collections import deque
 if sys.platform == 'win32':
     sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 
-try:
-    from spine_memory import _node_io
-except ImportError:
-    import _node_io
+import _node_io
 
 def _resolve_reverse_path(folders):
     """reverse_index.json first in the parent of the first --folder, else None."""

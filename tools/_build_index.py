@@ -22,10 +22,7 @@ import sys
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 
-try:
-    from spine_memory import _node_io
-except ImportError:
-    import _node_io
+import _node_io
 
 
 def read_node(path):

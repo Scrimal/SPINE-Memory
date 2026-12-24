@@ -19,10 +19,7 @@ if sys.platform == 'win32':
     sys.stdout.reconfigure(encoding='utf-8', errors='replace')
     sys.stderr.reconfigure(encoding='utf-8', errors='replace')
 
-try:
-    from spine_memory import _node_io
-except ImportError:
-    import _node_io
+import _node_io
 
 MIN_SOURCE_RETENTION = 0.70
 

@@ -21,10 +21,7 @@ from collections import defaultdict
 if sys.platform == 'win32':
     sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 
-try:
-    from spine_memory import _node_io
-except ImportError:
-    import _node_io
+import _node_io
 
 MIN_ANCHOR_OVERLAP = 2
 FAN_OUT_CAP = 20     # max nodes per anchor before it stops crosslinking

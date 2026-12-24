@@ -16,10 +16,7 @@ Usage:
 import os
 import re
 
-try:
-    from spine_memory._node_io import read_node, require_spine_root
-except ImportError:
-    from _node_io import read_node, require_spine_root
+from _node_io import read_node, require_spine_root
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 

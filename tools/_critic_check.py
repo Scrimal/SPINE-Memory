@@ -29,15 +29,8 @@ if sys.platform == 'win32':
     sys.stdout.reconfigure(encoding='utf-8', errors='replace')
     sys.stderr.reconfigure(encoding='utf-8', errors='replace')
 
-try:
-    from spine_memory import _node_io
-except ImportError:
-    import _node_io
-
-try:
-    from spine_memory import _check_anchors
-except ImportError:
-    import _check_anchors
+import _node_io
+import _check_anchors
 
 IMPULSE_LIMIT = 2
 SUMMARY_LIMIT = 5          # methodology says 5; the critic enforces it

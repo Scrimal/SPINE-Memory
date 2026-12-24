@@ -15,10 +15,7 @@ import argparse
 import json
 import os
 
-try:
-    from spine_memory._node_io import require_spine_root
-except ImportError:
-    from _node_io import require_spine_root
+from _node_io import require_spine_root
 
 
 def inject_embed_links(content, links):

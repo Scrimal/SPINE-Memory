@@ -27,10 +27,7 @@ if sys.platform == 'win32':
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 
-try:
-    from spine_memory import _node_io
-except ImportError:
-    import _node_io
+import _node_io
 
 STOPWORDS_RU = set(
     'в на как что и для с по от из о при до не но а у за к или это он она они '
