@@ -92,6 +92,8 @@ biological neural organization:
    embeddings on a Linux GPU, lightweight API models for routine extraction,
    frontier models reserved strictly for deep synthesis.
 
+> Full internal architecture: **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
+
 ---
 
 ## Dev Overlay: memory *around* code
