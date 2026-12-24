@@ -115,6 +115,23 @@ Dev tools:
 - `_git_hook.py --kind ...` — scaffold a memory node from a merged PR
   (memory fills itself as a byproduct of normal work)
 
+### Auto-show notes (pi extension)
+
+Agents consult file history before an edit on their own in only ~11% of cases
+(projectmem measurement), so notes must be shown automatically. The pi
+extension catches `write`/`edit` of a file `P`, runs the shared command
+`spine preflight --files P --quiet`, and injects the impulses of linked nodes
+into context:
+
+```bash
+cp extensions/pi/spine-context.ts ~/.pi/agent/extensions/spine-context.ts
+pip install spine-memory   # provides the `spine` CLI
+```
+
+Then restart pi (or `/reload`). `spine preflight` is the shared,
+agent-agnostic piece; adapters for other agents come only after the
+measurement shows benefit in the primary pairing (pi + DeepSeek).
+
 ---
 
 ## Graph scale & metrics
