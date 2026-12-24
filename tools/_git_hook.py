@@ -19,10 +19,7 @@ import datetime
 import os
 import re
 
-try:
-    from spine_memory._node_io import require_spine_root, scrub_secrets
-except ImportError:
-    from _node_io import require_spine_root, scrub_secrets
+from _node_io import require_spine_root, scrub_secrets
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 
