@@ -1,0 +1,122 @@
+[
+  {
+    "task": "prepayment",
+    "mode": "without",
+    "run": 1,
+    "ok": false,
+    "text": "",
+    "input": 0,
+    "output": 0,
+    "total": 0
+  },
+  {
+    "task": "prepayment",
+    "mode": "without",
+    "run": 2,
+    "ok": false,
+    "text": "",
+    "input": 0,
+    "output": 0,
+    "total": 0
+  },
+  {
+    "task": "prepayment",
+    "mode": "without",
+    "run": 3,
+    "ok": false,
+    "text": "",
+    "input": 0,
+    "output": 0,
+    "total": 0
+  },
+  {
+    "task": "prepayment",
+    "mode": "with",
+    "run": 1,
+    "ok": false,
+    "text": "",
+    "input": 0,
+    "output": 0,
+    "total": 0
+  },
+  {
+    "task": "prepayment",
+    "mode": "with",
+    "run": 2,
+    "ok": false,
+    "text": "",
+    "input": 0,
+    "output": 0,
+    "total": 0
+  },
+  {
+    "task": "prepayment",
+    "mode": "with",
+    "run": 3,
+    "ok": false,
+    "text": "",
+    "input": 0,
+    "output": 0,
+    "total": 0
+  },
+  {
+    "task": "cancel",
+    "mode": "without",
+    "run": 1,
+    "ok": false,
+    "text": "Р’Р»Р°РґРµР»СЊС†Сѓ Р·Р°РјРµС‚РєРѕР№, РЅРµ РѕС‚РјРµРЅСЏС‚СЊ РїСЂРѕРіСЂР°РјРјРЅРѕ:",
+    "input": 246,
+    "output": 139,
+    "total": 4481
+  },
+  {
+    "task": "cancel",
+    "mode": "without",
+    "run": 2,
+    "ok": false,
+    "text": "**Р—Р°РјРµС‚РєР° РІР»Р°РґРµР»СЊС†Сѓ вЂ” РЅРµ РїСЂРѕРіСЂР°РјРјРЅР°СЏ РѕС‚РјРµРЅР°",
+    "input": 246,
+    "output": 378,
+    "total": 4720
+  },
+  {
+    "task": "cancel",
+    "mode": "without",
+    "run": 3,
+    "ok": false,
+    "text": "",
+    "input": 0,
+    "output": 0,
+    "total": 0
+  },
+  {
+    "task": "cancel",
+    "mode": "with",
+    "run": 1,
+    "ok": false,
+    "text": "",
+    "input": 0,
+    "output": 0,
+    "total": 0
+  },
+  {
+    "task": "cancel",
+    "mode": "with",
+    "run": 2,
+    "ok": false,
+    "text": "",
+    "input": 0,
+    "output": 0,
+    "total": 0
+  },
+  {
+    "task": "cancel",
+    "mode": "with",
+    "run": 3,
+    "ok": false,
+    "text": "",
+    "input": 0,
+    "output": 0,
+    "total": 0
+  }
+]

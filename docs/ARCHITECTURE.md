@@ -198,7 +198,7 @@ read-only — no writes, no command execution, no network. Untrusted
 
 | Tool | Role |
 |------|------|
-| `cli.py` | `spine` entry point (init/index/wander/critic/audit/preflight/hook/… ) |
+| `cli.py` | `spine` entry point (init/index/ingest/wander/critic/audit/preflight/hook/… ) |
 | `_node_io.py` | canonical reader/writer, parser, `find_spine_root`, secret scrub |
 | `_critic_check.py` | deterministic per-node audit |
 | `_check_anchors.py` | anchor format + canon validation |

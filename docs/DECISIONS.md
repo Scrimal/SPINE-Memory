@@ -8,6 +8,17 @@
 
 ---
 
+---
+
+## v0.2.10 — unreleased
+
+### ingest_single_pipeline
+- Что:   `spine ingest` в cli.py — единый цикл `critic -> crosslink --apply -> audit -> index` (fail-fast), `_run_tool()` helper переиспользуется в `main()`
+- Почему: цикл графа раньше собирался вручную (SEASON_CLOSE_PROTOCOL, ночной демон); отдельные шаги не связаны, ошибка на шаге не останавливала остальное
+- Урок:  порядок = critic (per-node, до мутаций) -> crosslink (связи) -> audit (глобальное качество, видит sem_links) -> index (компиляция); audit ДО crosslink ложно валит `[NO_SEM]`
+
+---
+
 ## v0.2.9 — 2026-12-24 (внешнее ревью, движок)
 
 ### double_import_canonical

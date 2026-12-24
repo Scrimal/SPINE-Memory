@@ -7,6 +7,7 @@ Commands:
   spine wander --from ID --hops N                traverse the graph
   spine preflight --files ...                    memory for changed code files
   spine critic [nodes] [raw] [anchor_dump]       deterministic node audit
+  spine ingest [--nodes DIR] [--raw DIR]         critic -> crosslink -> audit -> index
   spine mcp                                      start the MCP server (in-process)
   spine doctor                                   environment self-check
   spine --version / -V                           print the package version
@@ -21,6 +22,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 
@@ -220,7 +222,79 @@ SCRIPT_MAP = {
 }
 
 
-USAGE = 'usage: spine <init|index|wander|preflight|critic|mcp|doctor|audit|crosslink|hook|daemon|benchmark|embed> [args]'
+def _run_tool(script, argv):
+    """Запустить sibling-скрипт в subprocess, вернув CompletedProcess.
+
+    PYTHONPATH указывает на каталог tools/, поэтому импорты работают и из
+    source checkout, и из pip-installed пакета (GOTCHA_009: subprocess-тесты
+    не дают coverage, но для оркестрации exit-code важнее).
+    """
+    env = dict(os.environ)
+    env['PYTHONPATH'] = BASE + os.pathsep + env.get('PYTHONPATH', '')
+    return subprocess.run([sys.executable, os.path.join(BASE, script)] + argv,
+                          env=env, encoding='utf-8', errors='replace')
+
+
+def cmd_ingest(args):
+    """Единый pipeline: critic -> crosslink --apply -> audit -> index, fail-fast.
+
+    Каждый шаг — отдельный sibling-скрипт; если шаг возвращает ненулевой код,
+    цепочка останавливается (следующие шаги не запускаются), exit code шага
+    пробрасывается наружу.
+    """
+    nodes = args.nodes
+    raw = args.raw
+    if not nodes:
+        root = _node_io.require_spine_root()
+        nodes = os.path.join(root, 'nodes')
+        raw = raw or os.path.join(root, 'raw')
+    raw = raw or 'raw'
+
+    # 1) critic — детерминированный per-node аудит.
+    critic_argv = [nodes, raw]
+    if args.anchor_dump:
+        critic_argv.append(args.anchor_dump)
+    res = _run_tool('_critic_check.py', critic_argv)
+    if res.returncode != 0:
+        print('ingest: critic failed (exit %d) — aborting' % res.returncode,
+              file=sys.stderr)
+        sys.exit(res.returncode)
+
+    # 2) crosslink — связать ноды по пересечению якорей.
+    crosslink_argv = ['--apply', '--max', str(args.max)]
+    if args.nodes:
+        crosslink_argv = ['--folder', nodes] + crosslink_argv
+    res = _run_tool('_crosslink.py', crosslink_argv)
+    if res.returncode != 0:
+        print('ingest: crosslink failed (exit %d) — aborting' % res.returncode,
+              file=sys.stderr)
+        sys.exit(res.returncode)
+
+    # 3) audit — глобальный аудит качества (source/raw ratio, synonyms).
+    fd, report = tempfile.mkstemp(prefix='spine_audit_', suffix='.txt')
+    os.close(fd)
+    try:
+        res = _run_tool('_quality_audit.py',
+                        ['--nodes', nodes, '--raw', raw, '--report', report])
+    finally:
+        try:
+            os.remove(report)
+        except OSError:
+            pass
+    if res.returncode != 0:
+        print('ingest: audit failed (exit %d) — aborting' % res.returncode,
+              file=sys.stderr)
+        sys.exit(res.returncode)
+
+    # 4) index — пересборка reverse_index.json + anchor canon.
+    index_argv = ['--prune-anchors'] if args.prune_anchors else []
+    res = _run_tool('_build_index.py', index_argv)
+    if res.returncode != 0:
+        print('ingest: index failed (exit %d)' % res.returncode, file=sys.stderr)
+        sys.exit(res.returncode)
+
+
+USAGE = 'usage: spine <init|index|wander|preflight|critic|ingest|mcp|doctor|audit|crosslink|hook|daemon|benchmark|embed> [args]'
 
 
 def main(argv=None):
@@ -252,6 +326,18 @@ def main(argv=None):
     if cmd == 'doctor':
         sys.exit(cmd_doctor())
 
+    if cmd == 'ingest':
+        p = argparse.ArgumentParser(prog='spine ingest',
+                                    description='critic -> crosslink --apply -> audit -> index (fail-fast)')
+        p.add_argument('--nodes', default=None, help='nodes dir (default: spine root nodes/)')
+        p.add_argument('--raw', default=None, help='raw dir (default: raw)')
+        p.add_argument('--anchor-dump', default=None, help='anchor dump json')
+        p.add_argument('--max', type=int, default=3, help='max links per node')
+        p.add_argument('--prune-anchors', action='store_true',
+                       help='drop anchors with no remaining nodes on index rebuild')
+        cmd_ingest(p.parse_args(rest))
+        return
+
     if cmd == 'mcp':
         # Run the MCP server in-process (no subprocess) so stdio stays clean.
         try:
@@ -267,11 +353,7 @@ def main(argv=None):
         print(USAGE, file=sys.stderr)
         sys.exit(2)
 
-    env = dict(os.environ)
-    env['PYTHONPATH'] = BASE + os.pathsep + env.get('PYTHONPATH', '')
-    res = subprocess.run([sys.executable, os.path.join(BASE, script)] + rest,
-                         env=env, encoding='utf-8', errors='replace')
-    sys.exit(res.returncode)
+    sys.exit(_run_tool(script, rest).returncode)
 
 
 if __name__ == '__main__':
