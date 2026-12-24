@@ -151,7 +151,8 @@ are written after `::`.
 
 1. manually (a deliberate relation with a type);
 2. by anchor overlap (≥2 shared anchors) — the `_crosslink.py` script;
-3. by embedding proximity (phase 3, threshold 0.88).
+3. by embedding proximity — **optional**: an external GPU worker precomputes
+   links; `_embed_links.py` stores them into `## EMBED_LINKS` (see ARCHITECTURE §4.7).
 
 ### 4.3 Reverse index
 

@@ -285,6 +285,27 @@ python tools/_embed_links.py --input embed_links.json --folder nodes
 
 ---
 
+## MCP-инструменты (только чтение)
+
+MCP-сервер (`spine mcp`) отдаёт граф **только на чтение** — без записи, без
+запуска команд, без сети. Инструменты и что они возвращают:
+
+| Инструмент | Возвращает |
+|------|---------|
+| `spine_overview()` | карта графа: число узлов по домену/kind/тегу + топ-якоря — вызывать раз за сессию |
+| `spine_search(queries)` | список `{id, domain, impulse, summary}` — поиск по словам (FTS5), несколько запросов объединяются через OR |
+| `spine_search_anchors(anchor)` | то же, по одному слову/префиксу (обратная совместимость) |
+| `spine_list_nodes()` | все узлы как `{id, domain, impulse}` |
+| `spine_read_node(id, layer)` | один слой: `impulse`/`summary`/`cleaned`/`impact`/`source_base` (source_base в карантине) |
+| `spine_wander(start, hops)` | цепочка импульсов от узла или якоря |
+| `spine_backlinks(id)` | id узлов, ссылающихся на данный |
+| `spine_for_file(filepath)` | узлы ADR/post-mortem/gotcha, привязанные к файлу кода |
+
+Поиск — **по словам, а не по смыслу**: если формулировка не попала, добавьте
+её вторым запросом в тот же вызов.
+
+---
+
 ## Формат узла (v2.1)
 
 ```

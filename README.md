@@ -284,6 +284,27 @@ python tools/_embed_links.py --input embed_links.json --folder nodes
 
 ---
 
+## MCP tools (read-only)
+
+The MCP server (`spine mcp`) exposes the graph **read-only** — no writes, no
+command execution, no network. Tools and what they return:
+
+| Tool | Returns |
+|------|---------|
+| `spine_overview()` | graph map: node counts by domain/kind/tag + top anchors — call once per session |
+| `spine_search(queries)` | list of `{id, domain, impulse, summary}` — word-based (FTS5), several queries are OR-ed |
+| `spine_search_anchors(anchor)` | same, single word/prefix (backward-compatible) |
+| `spine_list_nodes()` | every node as `{id, domain, impulse}` |
+| `spine_read_node(id, layer)` | one layer: `impulse`/`summary`/`cleaned`/`impact`/`source_base` (source_base is quarantined) |
+| `spine_wander(start, hops)` | impulse chain from a node or anchor |
+| `spine_backlinks(id)` | node ids linking to the given node |
+| `spine_for_file(filepath)` | ADR/post-mortem/gotcha nodes bound to a code file |
+
+Search is **word-based, not semantic**: if a phrasing misses, add it as another
+query in the same call.
+
+---
+
 ## Node format (v2.1)
 
 ```
