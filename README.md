@@ -16,6 +16,17 @@ schema integrity enforced by deterministic, stdlib-only CI checks.
 
 > Your IDE remembers **WHAT** is in the file. SPINE remembers **WHY** it's there — with receipts.
 
+**The one thing SPINE does differently:** memory lives in plain Markdown files
+inside your repo, so it is **not tied to any agent or model**. Switch agents,
+switch models — the knowledge stays. It is diffed, reviewed and rolled back in a
+pull request exactly like code.
+
+- **Agent- & model-agnostic** — no per-agent memory silo; the graph is a
+  portable, git-native asset.
+- **Reviewable as code** — `git diff`, `grep`, PR review, rollback; no black box.
+- **Deterministic guardrails** — schema and quality checks are plain Python
+  (zero model tokens), reproducible in CI.
+
 ---
 
 ## SPINE in 60 seconds
