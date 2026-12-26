@@ -1,0 +1,15 @@
+# Dependabot: авто-обновление зависимостей (мониторинг безопасности/совместимости).
+# Закрывает критерий «конфиг мониторинга зависимостей» рейтинга PyPI/репозитория.
+
+version: 2
+updates:
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 10
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
