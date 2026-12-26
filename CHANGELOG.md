@@ -6,6 +6,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.10] - 2026-12-26
+
+### Changed
+
+- README: lead with the core advantage (agent/model-agnostic, git-native) — блок
+  «The one thing SPINE does differently». PyPI 0.2.9 вышел со старым README без
+  этого блока.
+
 ### Added
 
 - `spine ingest` — единый pipeline всего цикла: `critic -> crosslink --apply ->
